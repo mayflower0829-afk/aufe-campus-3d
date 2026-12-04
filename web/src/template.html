@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#102027">
+<meta name="description" content="安徽财经大学龙湖西校区 / 龙湖东校区 可交互 3D 校园模型（单文件离线版）">
+<title>安徽财经大学 · 可交互 3D 校园</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="scene" aria-label="3D 校园场景"></div>
+
+  <!-- 顶部栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" id="logo">财</div>
+      <div class="brand-text">
+        <h1 id="schoolName">安徽财经大学</h1>
+        <p id="campusLine">龙湖西校区 · 互动校园</p>
+      </div>
+    </div>
+    <div class="campus-tabs" id="campusTabs" role="tablist" aria-label="切换校区">
+      <button class="tab active" data-campus="west" role="tab">西校区</button>
+      <button class="tab" data-campus="east" role="tab">东校区</button>
+    </div>
+    <div class="top-actions">
+      <button id="btnNav" class="icon-btn" title="规划步行路线" aria-label="规划步行路线" aria-controls="drawer" aria-expanded="false">导航</button>
+      <button id="btnList" class="icon-btn" title="搜索建筑与地点" aria-label="搜索建筑与地点" aria-controls="drawer" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>搜索</span>
+      </button>
+      <button id="btnHelp" class="icon-btn" title="操作说明" aria-label="操作说明">
+        <svg viewBox="0 0 24 24"><path d="M12 18h.01M9.1 9a3 3 0 015.8 1c0 2-3 2.2-3 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 右侧工具条 -->
+  <nav class="toolbar" aria-label="视图工具">
+    <button class="tool active" data-act="reset" title="重置视角"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1014-5M4 12V6m0 6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>全景</span></button>
+    <button class="tool" data-act="top" title="俯视"><svg viewBox="0 0 24 24"><path d="M3 12l9-8 9 8M5 12v7h14v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>俯视</span></button>
+    <button class="tool" data-act="tour" title="自动巡览"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8.5l6 3.5-6 3.5z" fill="currentColor"/></svg><span>巡览</span></button>
+    <button class="tool" data-act="night" title="昼夜切换"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>夜景</span></button>
+    <button class="tool active" data-act="labels" title="显示/隐藏名称"><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>标签</span></button>
+  </nav>
+
+  <!-- 指北针 -->
+  <div class="compass" id="compass" title="指北针">
+    <div class="compass-needle" id="compassNeedle"><span>N</span></div>
+    <div class="compass-ring"></div>
+  </div>
+
+  <!-- 建筑信息卡 -->
+  <aside class="info-panel" id="infoPanel" aria-hidden="true">
+    <button class="panel-close" id="btnInfoClose" aria-label="关闭">×</button>
+    <div class="info-head">
+      <span class="tag" id="infoTag">教学楼</span>
+      <h2 id="infoName">建筑名称</h2>
+      <p class="info-meta" id="infoMeta"></p>
+    </div>
+    <p class="info-desc" id="infoDesc"></p>
+    <div class="info-tags" id="infoTags"></div>
+    <div class="info-actions">
+      <button class="ghost" id="btnGo">看近景</button>
+      <button class="ghost" id="btnInfoReset">看全景</button>
+      <button class="ghost" id="btnInfoStart">从这里出发</button>
+      <button class="primary" id="btnInfoRoute">导航到这</button>
+    </div>
+  </aside>
+
+  <!-- 建筑列表抽屉 -->
+  <aside class="drawer" id="drawer" aria-hidden="true" inert>
+    <div class="drawer-head">
+      <h2>建筑与地点</h2>
+      <button class="panel-close" id="btnDrawerClose" aria-label="关闭">×</button>
+    </div>
+    <div class="drawer-mode" aria-label="查找与路线">
+      <button id="btnPlaces" aria-pressed="true">找地点</button>
+      <button id="btnRoute" aria-pressed="false">步行路线</button>
+    </div>
+    <form class="place-search" id="placeSearch" role="search">
+      <input type="search" id="placeQuery" aria-label="搜索名称或编号" placeholder="楼名、别名或编号" autocomplete="off" enterkeyhint="go">
+    </form>
+    <form class="route-form" id="routeForm" hidden>
+      <div class="route-origin"><label for="routeStart">我现在在哪</label>
+        <button class="route-pin" id="btnPinStart" type="button" aria-label="在地图上选起点">点地图选</button></div>
+      <select id="routeStart" required></select>
+      <div class="swap-row"><button type="button" id="btnSwapRoute">⇅　互换起终点</button></div>
+      <div class="route-origin"><label for="routeEnd">我要去哪</label>
+        <button class="route-pin" id="btnPinEnd" type="button" aria-label="在地图上选终点">点地图选</button></div>
+      <select id="routeEnd" required></select>
+      <button class="route-submit" type="submit">查看路线</button>
+      <p id="routeMessage" role="status">选择地点，也可以在地图上点选起点和终点。</p>
+      <ol id="routeSteps" class="route-steps" aria-label="步行步骤" hidden></ol>
+    </form>
+    <div class="chips" id="catChips"></div>
+    <div class="drawer-list" id="drawerList"></div>
+    <p class="drawer-tip">点击建筑可定位并查看介绍 · 双指缩放、单指拖动</p>
+  </aside>
+
+  <div class="route-status" id="routePickBar" hidden>
+    <span id="routePickText" role="status"></span><button id="btnCancelPin" type="button">取消</button>
+  </div>
+  <div class="route-status" id="routeStatus" hidden>
+    <div class="guide-top"><b>步行指引</b><span id="routeProgress"></span></div>
+    <div id="routeFirstStep" class="route-next" aria-live="polite" aria-atomic="true"></div>
+    <div id="routeSummary"></div>
+    <div class="guide-key"><i></i>当前路段<span></span>全程路线<button id="btnGuideZoom" type="button" aria-pressed="false">放大这一步</button></div>
+    <div class="guide-buttons">
+      <button id="btnStepBack" type="button">上一步</button>
+      <button id="btnStepNext" type="button">下一步</button>
+      <button id="btnRouteSteps" type="button">全部步骤</button>
+      <button id="btnClearRoute" type="button" aria-label="结束并清除路线">结束</button>
+    </div>
+  </div>
+
+  <!-- 校区切换浮动提示 -->
+  <div class="hint" id="hint">
+    <span>拖拽旋转 · 双指缩放 · 点建筑看介绍</span>
+    <button id="btnHintClose" aria-label="关闭提示">知道了</button>
+  </div>
+
+  <!-- 帮助弹窗 -->
+  <div class="modal" id="modal" aria-hidden="true">
+    <div class="modal-card">
+      <button class="panel-close" id="btnModalClose" aria-label="关闭">×</button>
+      <h2>操作说明</h2>
+      <ul class="help-list">
+        <li><b>旋转</b>：单指拖动 / 鼠标左键拖动</li>
+        <li><b>缩放</b>：双指捏合 / 鼠标滚轮</li>
+        <li><b>平移</b>：双指拖动 / 鼠标右键拖动</li>
+        <li><b>查看建筑</b>：点建筑或用「搜索」找到楼名，点「看近景」可拉近视角</li>
+        <li><b>步行路线</b>　选「从这里出发」和「导航到这」，或在路线面板点地图设置两端。跟随蓝线箭头，点「下一步」手动查看各路口指引，点「全部步骤」查看全程。</li>
+        <li><b>工具</b>：右侧可切换俯视、自动巡览、夜景与名称标签</li>
+      </ul>
+      <p class="credits">布局依据学校公开平面图与公开地图资料整理，为教学示意模型，非测绘成果。<br>三维引擎：Three.js（MIT License）。单文件离线版，可断网运行。<br>数据版本 v1.0（2026-11）：布局依据公开平面图与地图资料整理，为教学示意模型，非测绘成果。</p>
+    </div>
+  </div>
+
+  <!-- 加载层 -->
+  <div class="loading" id="loading">
+    <div class="loading-inner">
+      <div class="loading-logo" id="loadingLogo">财</div>
+      <div class="loading-title" id="loadingTitle">安徽财经大学</div>
+      <div class="loading-sub" id="loadingSub">正在搭建校园模型…</div>
+      <div class="loading-bar"><i></i></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+<script>/*__VENDOR_THREE__*/</script>
+<script>/*__VENDOR_ORBIT__*/</script>
+<script>/*__DATA__*/</script>
+<script>/*__APP__*/</script>
+</body>
+</html>

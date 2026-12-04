@@ -1,0 +1,12 @@
+{
+  "pages": [
+    "pages/campus/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "安财校园导览",
+    "navigationBarBackgroundColor": "#25408F",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f5f7fb"
+  },
+  "sitemapLocation": "sitemap.json"
+}

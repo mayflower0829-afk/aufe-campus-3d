@@ -1,0 +1,119 @@
+<view class="page">
+  <view class="header">
+    <text class="emblem" aria-hidden="true">3D</text>
+    <text class="brand-name">安徽财经大学</text>
+  </view>
+  <view class="campus-bar"><view class="campuses" aria-label="选择校区">
+    <button data-id="west" class="{{campus==='west'?'active':''}}" bindtap="campusTap">龙湖西校区</button>
+    <button data-id="east" class="{{campus==='east'?'active':''}}" bindtap="campusTap">龙湖东校区</button>
+  </view></view>
+  <view class="workspace">
+    <view class="map">
+      <view class="viewport">
+        <canvas id="campus" type="webgl" disable-scroll="{{true}}" bindtouchstart="start" catchtouchmove="move" bindtouchend="finish" bindtouchcancel="cancel"></canvas>
+      </view>
+      <view class="map-toolbar">
+        <text class="gesture-note">{{status||'单指拖动 · 双指缩放和旋转'}}</text>
+        <view class="tool-group" aria-label="地图视角">
+          <button class="scale" data-ratio="0.769230769" disabled="{{!!status}}" bindtap="zoomMap" aria-label="缩小地图">−</button>
+          <button class="scale" data-ratio="1.3" disabled="{{!!status}}" bindtap="zoomMap" aria-label="放大地图">+</button>
+          <button disabled="{{!!status}}" bindtap="home">全景</button>
+        </view>
+      </view>
+    </view>
+    <view class="dock {{mode==='map'&&!pickSide&&!selected?'dock-idle':''}}">
+  <view wx:if="{{mode==='search'||routeSide}}" id="finder" class="finder">
+    <view class="finder-header">
+      <view class="finder-heading">
+        <text wx:if="{{routeSide}}" class="finder-title">{{routeSide==='origin'?'选择起点':'选择终点'}} · {{routeTotal}} 处</text>
+        <text wx:else class="finder-title">{{query?'搜索结果':allCampuses?'两校区全部地点':'本校区全部地点'}} · {{searchTotal}} 处</text>
+        <button wx:if="{{routeSide}}" class="finder-action" bindtap="cancelEndpoint">取消</button>
+        <button wx:elif="{{!query}}" class="finder-action" bindtap="toggleFinderScope">{{allCampuses?'只看本校区':'查看两校区'}}</button>
+      </view>
+      <view class="finder-input">
+        <input placeholder="输入楼名、别名或编号" value="{{routeSide ? routeQuery : query}}" bindinput="finderInput" confirm-type="search"/>
+        <button wx:if="{{routeSide ? routeQuery : query}}" class="finder-action" bindtap="clearFinder">清除</button>
+      </view>
+    </view>
+    <scroll-view class="finder-results" scroll-y scroll-into-view="{{listAnchor}}">
+      <view id="{{listAnchor}}" class="finder-anchor"></view>
+      <button wx:for="{{routeSide ? routeMatches : results}}" wx:key="id" class="finder-item" bindtap="finderChoice" data-id="{{item.id}}" data-index="{{item.index}}">
+        <text>{{item.name}}</text>
+        <text class="meta">{{item.sub}}</text>
+      </button>
+      <text wx:if="{{routeSide ? !routeTotal : !searchTotal}}" class="tip finder-empty">没有匹配地点，可以换个楼名或编号。</text>
+    </scroll-view>
+  </view>
+  <scroll-view wx:else id="panel-scroll" class="panel-scroll" scroll-y scroll-into-view="{{'panel-'+(mode==='route'&&expanded?'steps':mode)}}" hidden="{{mode==='map'&&!pickSide&&!selected}}">
+    <view wx:if="{{mode==='map'}}" id="panel-map" class="panel" hidden="{{!pickSide&&!selected}}">
+      <view wx:if="{{pickSide}}" class="row">
+        <text class="tip">{{hint || (pickSide==='origin'?'点选起点的道路或楼栋':'点选终点的道路或楼栋')}}</text>
+        <button bindtap="cancelPick">取消</button>
+      </view>
+      <block wx:elif="{{selected}}">
+        <view class="route-top">
+          <view><text class="meta">{{selected.cat}} · {{selected.id}}</text><text class="heading">{{selected.name}}</text></view>
+          <button class="route-link" bindtap="closeCard">关闭</button>
+        </view>
+        <text class="desc">{{selected.desc}}</text>
+        <view class="row route-actions">
+          <button bindtap="fromCard" data-side="origin">从这里出发</button>
+          <button class="primary" bindtap="fromCard" data-side="end">导航到这</button>
+        </view>
+      </block>
+    </view>
+  <view wx:else id="panel-route" class="panel">
+    <block wx:if="{{!turns.length||editRoute}}">
+      <view wx:if="{{turns.length}}" class="route-top">
+        <text class="meta">从当前校区选择起点和终点</text>
+        <button class="route-link" bindtap="toggleRouteEdit">返回指引</button>
+      </view>
+      <view class="endpoints">
+        <view class="picks">
+          <view class="picker-row">
+            <button class="endpoint" data-side="origin" bindtap="openEndpoint"><text class="tag">起</text>{{origin?options[origin]:'搜索起点'}}</button>
+            <button wx:if="{{!status}}" bindtap="pickStart" aria-label="在地图上选择起点">点地图</button>
+          </view>
+          <view class="picker-row">
+            <button class="endpoint" data-side="end" bindtap="openEndpoint"><text class="tag last">终</text>{{end?options[end]:'搜索终点'}}</button>
+            <button wx:if="{{!status}}" bindtap="pickEnd" aria-label="在地图上选择终点">点地图</button>
+          </view>
+        </view>
+        <button bindtap="swap" disabled="{{!origin&&!end}}">互换</button>
+      </view>
+      <text class="tip" wx:if="{{hint}}">{{hint}}</text>
+    </block>
+    <view wx:elif="{{expanded}}" id="panel-steps">
+      <view class="route-top">
+        <text class="meta">全部步骤 · {{turns.length}} 步</text>
+        <button class="route-link" bindtap="showAll">返回指引</button>
+      </view>
+      <view class="step-list">
+        <button wx:for="{{turns}}" data-index="{{index}}" bindtap="jump" class="{{step===index?'current':''}}">{{index+1}}. {{item}}</button>
+      </view>
+    </view>
+    <block wx:else>
+      <view class="route-top">
+        <text class="meta">{{summary}}</text>
+        <button class="route-link" bindtap="toggleRouteEdit">改起终点</button>
+      </view>
+      <view class="instruction">
+        <text class="progress">{{step+1}} / {{turns.length}}</text>
+        <text class="direction">{{turns[step]}}</text>
+      </view>
+      <view class="row route-actions">
+        <button disabled="{{step===0}}" bindtap="advance" data-dir="-1">上一步</button>
+        <button class="primary" bindtap="nextStep">{{step+1===turns.length?'完成':'下一步'}}</button>
+      </view>
+      <view class="row route-actions route-secondary">
+        <button class="route-link" bindtap="showAll">全部步骤</button>
+        <button wx:if="{{!status}}" class="route-link" bindtap="overview">看全程</button>
+        <button class="route-link" bindtap="stop">结束</button>
+      </view>
+    </block>
+  </view>
+    </scroll-view>
+  <view class="tabs"><button class="{{mode==='map'?'on':''}}" data-mode="map" bindtap="tabTap">校园</button><button class="{{mode==='search'?'on':''}}" data-mode="search" bindtap="tabTap">找地点</button><button class="{{mode==='route'?'on':''}}" data-mode="route" bindtap="tabTap">步行路线</button></view>
+    </view>
+  </view>
+</view>
