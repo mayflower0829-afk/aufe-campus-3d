@@ -1632,6 +1632,16 @@ const state = {
 
 function campusById(id) { return CAMPUSES.filter(c => c.id === id)[0] || CAMPUSES[0]; }
 function currentBuildings() { return ALL_BUILDINGS.filter(b => b.campus === state.campusId); }
+const campusCeilings = {};
+function campusCeiling(id) {
+  if (campusCeilings[id] == null) {
+    campusCeilings[id] = ALL_BUILDINGS.filter(b => b.campus === id).reduce((max, b) => Math.max(
+      max, b.h || 0,
+      ...((b.detail && b.detail.parts) || []).map(p => (p.base || 0) + (p.h || 0))
+    ), 0);
+  }
+  return campusCeilings[id];
+}
 function activeCampusObj() { return campusById(state.campusId); }
 function fmtArea(v) { return v >= 10000 ? (v / 10000).toFixed(1) + ' 万㎡' : Math.round(v) + ' ㎡'; }
 function catColor(cat) { return CAT_COLORS[cat] || '#7c8a8f'; }
@@ -1669,15 +1679,15 @@ try {
   renderer = new THREE.WebGLRenderer({
     antialias: !isMobile,
     powerPreference: 'high-performance',
-    // Keep thin roof and field layers distinct in long-distance campus views.
-    logarithmicDepthBuffer: true
+    depth: true
   });
 } catch (err) {
   showWebGLError();
   console.warn('[campus3d] WebGL 不可用：', err);
   return;
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+// 对数深度缓冲在手机 GPU 上会加剧屋顶与场地的闪面，改用逐帧收紧的近远裁剪面来保住深度精度。
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.15 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1687,7 +1697,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('#scene').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 5000);
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 3, 5000);
 camera.position.set(420, 520, 620);
 
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -2392,13 +2402,14 @@ function hashStr(s) {
 
 /* 添加文字标签 */
 function addLabel(b, parent, yOverride) {
-  const info = labelTexture(b.name, b.cat, b.accent);
+  // 贴图留到相机稳定后逐帧生成，避免首屏为上百个楼名同时开画布。
   const mat = new THREE.SpriteMaterial({
-    map: info.texture, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: true
+    transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: true
   });
   const sp = new THREE.Sprite(mat);
   const hWorld = (b.cat === '湖' || b.cat === '广场') ? 4.4 : 5.0;
-  sp.scale.set(hWorld * info.aspect, hWorld, 1);
+  sp.scale.set(hWorld * 2.6, hWorld, 1);
+  sp.visible = false;
   sp.position.set(b.x, yOverride != null ? yOverride : ((b.h || 0) + 5.0), b.z);
   sp.userData.bid = b.id;
   sp.renderOrder = 5;
@@ -4846,10 +4857,12 @@ function addFlag(campus, group) {
 }
 
 /* ===== [S5] 标签缩放、远近分级与可见性 ===== */
-function updateLabels() {
+function updateLabels(textureBudget) {
   const labels = state.groups[state.campusId]?.userData.labels;
-  if (!labels) return;
+  if (!labels) return false;
   const cp = camera.position;
+  const pixel = new THREE.Vector3();
+  let more = false;
   for (const it of labels) {
     const sp = it.sprite;
     const b = it.b;
@@ -4860,6 +4873,18 @@ function updateLabels() {
     else if (b.cat === '校门') show = show && d < 1000;
     const sel = state.selected;
     if (d < 62 && (!sel || sel.id !== b.id)) show = false;
+    pixel.copy(sp.position).project(camera);
+    show = show && pixel.z < 1 && pixel.z > -1 && Math.abs(pixel.x) < 1.16 && Math.abs(pixel.y) < 1.16;
+    if (show && !sp.material.map) {
+      if (textureBudget <= 0) {
+        more = true;
+        sp.visible = false;
+        continue;
+      }
+      textureBudget--;
+      sp.material.map = labelTexture(b.name, b.cat, b.accent).texture;
+      sp.material.needsUpdate = true;
+    }
     sp.visible = show;
     if (!show) continue;
     const k = clamp(d / 170, 0.82, 2.25);
@@ -4868,11 +4893,14 @@ function updateLabels() {
     const h = it.baseScale * k;
     if (Math.abs(h - sp.scale.y) > 0.015) sp.scale.set(h * aspect, h, 1);
   }
+  return more;
 }
 
 function applyLabels() {
+  // 贴图尚未生成的标签保持隐藏，否则会闪出白色方块。
   for (let i = 0; i < state.labels.length; i++) {
-    state.labels[i].sprite.visible = state.labelsOn;
+    const sp = state.labels[i].sprite;
+    sp.visible = state.labelsOn && Boolean(sp.material.map);
   }
 }
 
@@ -5079,9 +5107,29 @@ function showInfo(b) {
 }
 
 /* ---------- 校区切换 ---------- */
+function ensureCampusBuilt(id) {
+  if (state.groups[id]) return true;
+  const campus = campusById(id);
+  if (!campus) return false;
+  buildCampus(campus);
+  return true;
+}
+function queueRestCampuses() {
+  const rest = CAMPUSES.filter(c => !state.groups[c.id]);
+  if (!rest.length) return;
+  const step = () => {
+    const until = Date.now() + 8;
+    do {
+      const campus = rest.shift();
+      if (!state.groups[campus.id]) buildCampus(campus);
+    } while (rest.length && Date.now() < until);
+    if (rest.length) setTimeout(step, 16);
+  };
+  (window.requestIdleCallback || (fn => setTimeout(fn, 400)))(step);
+}
 function switchCampus(id, opts) {
   opts = opts || {};
-  if (!state.groups[id]) return;
+  if (!ensureCampusBuilt(id)) return;
   stopTour();
   clearWalkingRoute();
   setPinPicking(null);
@@ -5546,6 +5594,22 @@ function updateCompass() {
 /* ---------- 动画循环 ---------- */
 let lastTime = 0;
 let started = 0;
+let seenPos = null, seenTarget = null, settledAt = 0;
+// 深度精度主要靠抬近裁剪面。远面保持 5000，收了会削掉地平线外的地景。
+function tightNear(now) {
+  if (!seenPos) seenPos = new THREE.Vector3(), seenTarget = new THREE.Vector3();
+  const moved = camera.position.distanceToSquared(seenPos) > 0.04 ||
+    controls.target.distanceToSquared(seenTarget) > 0.04;
+  if (moved) { settledAt = now; seenPos.copy(camera.position); seenTarget.copy(controls.target); }
+  const distance = camera.position.distanceTo(controls.target);
+  const near = clamp(
+    Math.min((camera.position.y - campusCeiling(state.campusId)) * 0.32, distance * 0.12), 3, 40);
+  if (Math.abs(camera.near - near) > 0.4) {
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  }
+  return !moved || now - settledAt > 120;
+}
 function animate(now) {
   requestAnimationFrame(animate);
   if (!started) started = now;
@@ -5556,7 +5620,8 @@ function animate(now) {
   if (dt <= 0) return;
   if (state.tween) tickTween(now);
   controls.update();
-  updateLabels();
+  const settled = tightNear(now);
+  updateLabels(settled ? 4 : 0);
   updateCompass();
   // 旗帜飘动
   for (let i = 0; i < state.flags.length; i++) {
@@ -5760,7 +5825,7 @@ function onResize() {
   const w = window.innerWidth, h = window.innerHeight;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, state.pixelCap || (isMobile ? 1.75 : 2)));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, state.pixelCap || (isMobile ? 1.15 : 2)));
   renderer.setSize(w, h);
   if (state.walkingRoute) {
     const size=60*Math.tan(deg(camera.fov)/2)/Math.max(280,h);
@@ -5844,7 +5909,7 @@ function init() {
   state.ring = createSelectionRing();
   // 地面与校区
   addBaseGround();
-  CAMPUSES.forEach(c => buildCampus(c));
+  buildCampus(campusById(state.campusId));
   applyLabels();
   switchCampus(state.campusId, { silent: true, keepCamera: true });
   fitView(false);
@@ -5852,6 +5917,7 @@ function init() {
   updateToolState();
   fillRoutePlaces();
   buildDrawer();
+  queueRestCampuses();
 
   // 隐藏加载层
   requestAnimationFrame(() => requestAnimationFrame(() => {

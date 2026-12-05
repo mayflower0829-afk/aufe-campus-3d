@@ -164,9 +164,29 @@ function showInfo(b) {
 }
 
 /* ---------- 校区切换 ---------- */
+function ensureCampusBuilt(id) {
+  if (state.groups[id]) return true;
+  const campus = campusById(id);
+  if (!campus) return false;
+  buildCampus(campus);
+  return true;
+}
+function queueRestCampuses() {
+  const rest = CAMPUSES.filter(c => !state.groups[c.id]);
+  if (!rest.length) return;
+  const step = () => {
+    const until = Date.now() + 8;
+    do {
+      const campus = rest.shift();
+      if (!state.groups[campus.id]) buildCampus(campus);
+    } while (rest.length && Date.now() < until);
+    if (rest.length) setTimeout(step, 16);
+  };
+  (window.requestIdleCallback || (fn => setTimeout(fn, 400)))(step);
+}
 function switchCampus(id, opts) {
   opts = opts || {};
-  if (!state.groups[id]) return;
+  if (!ensureCampusBuilt(id)) return;
   stopTour();
   clearWalkingRoute();
   setPinPicking(null);
@@ -631,6 +651,22 @@ function updateCompass() {
 /* ---------- 动画循环 ---------- */
 let lastTime = 0;
 let started = 0;
+let seenPos = null, seenTarget = null, settledAt = 0;
+// 深度精度主要靠抬近裁剪面。远面保持 5000，收了会削掉地平线外的地景。
+function tightNear(now) {
+  if (!seenPos) seenPos = new THREE.Vector3(), seenTarget = new THREE.Vector3();
+  const moved = camera.position.distanceToSquared(seenPos) > 0.04 ||
+    controls.target.distanceToSquared(seenTarget) > 0.04;
+  if (moved) { settledAt = now; seenPos.copy(camera.position); seenTarget.copy(controls.target); }
+  const distance = camera.position.distanceTo(controls.target);
+  const near = clamp(
+    Math.min((camera.position.y - campusCeiling(state.campusId)) * 0.32, distance * 0.12), 3, 40);
+  if (Math.abs(camera.near - near) > 0.4) {
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  }
+  return !moved || now - settledAt > 120;
+}
 function animate(now) {
   requestAnimationFrame(animate);
   if (!started) started = now;
@@ -641,7 +677,8 @@ function animate(now) {
   if (dt <= 0) return;
   if (state.tween) tickTween(now);
   controls.update();
-  updateLabels();
+  const settled = tightNear(now);
+  updateLabels(settled ? 4 : 0);
   updateCompass();
   // 旗帜飘动
   for (let i = 0; i < state.flags.length; i++) {
@@ -845,7 +882,7 @@ function onResize() {
   const w = window.innerWidth, h = window.innerHeight;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, state.pixelCap || (isMobile ? 1.75 : 2)));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, state.pixelCap || (isMobile ? 1.15 : 2)));
   renderer.setSize(w, h);
   if (state.walkingRoute) {
     const size=60*Math.tan(deg(camera.fov)/2)/Math.max(280,h);
@@ -929,7 +966,7 @@ function init() {
   state.ring = createSelectionRing();
   // 地面与校区
   addBaseGround();
-  CAMPUSES.forEach(c => buildCampus(c));
+  buildCampus(campusById(state.campusId));
   applyLabels();
   switchCampus(state.campusId, { silent: true, keepCamera: true });
   fitView(false);
@@ -937,6 +974,7 @@ function init() {
   updateToolState();
   fillRoutePlaces();
   buildDrawer();
+  queueRestCampuses();
 
   // 隐藏加载层
   requestAnimationFrame(() => requestAnimationFrame(() => {

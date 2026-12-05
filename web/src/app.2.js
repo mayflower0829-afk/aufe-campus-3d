@@ -30,13 +30,14 @@ function hashStr(s) {
 
 /* 添加文字标签 */
 function addLabel(b, parent, yOverride) {
-  const info = labelTexture(b.name, b.cat, b.accent);
+  // 贴图留到相机稳定后逐帧生成，避免首屏为上百个楼名同时开画布。
   const mat = new THREE.SpriteMaterial({
-    map: info.texture, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: true
+    transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: true
   });
   const sp = new THREE.Sprite(mat);
   const hWorld = (b.cat === '湖' || b.cat === '广场') ? 4.4 : 5.0;
-  sp.scale.set(hWorld * info.aspect, hWorld, 1);
+  sp.scale.set(hWorld * 2.6, hWorld, 1);
+  sp.visible = false;
   sp.position.set(b.x, yOverride != null ? yOverride : ((b.h || 0) + 5.0), b.z);
   sp.userData.bid = b.id;
   sp.renderOrder = 5;

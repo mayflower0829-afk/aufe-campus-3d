@@ -1060,10 +1060,12 @@ function addFlag(campus, group) {
 }
 
 /* ===== [S5] 标签缩放、远近分级与可见性 ===== */
-function updateLabels() {
+function updateLabels(textureBudget) {
   const labels = state.groups[state.campusId]?.userData.labels;
-  if (!labels) return;
+  if (!labels) return false;
   const cp = camera.position;
+  const pixel = new THREE.Vector3();
+  let more = false;
   for (const it of labels) {
     const sp = it.sprite;
     const b = it.b;
@@ -1074,6 +1076,18 @@ function updateLabels() {
     else if (b.cat === '校门') show = show && d < 1000;
     const sel = state.selected;
     if (d < 62 && (!sel || sel.id !== b.id)) show = false;
+    pixel.copy(sp.position).project(camera);
+    show = show && pixel.z < 1 && pixel.z > -1 && Math.abs(pixel.x) < 1.16 && Math.abs(pixel.y) < 1.16;
+    if (show && !sp.material.map) {
+      if (textureBudget <= 0) {
+        more = true;
+        sp.visible = false;
+        continue;
+      }
+      textureBudget--;
+      sp.material.map = labelTexture(b.name, b.cat, b.accent).texture;
+      sp.material.needsUpdate = true;
+    }
     sp.visible = show;
     if (!show) continue;
     const k = clamp(d / 170, 0.82, 2.25);
@@ -1082,11 +1096,14 @@ function updateLabels() {
     const h = it.baseScale * k;
     if (Math.abs(h - sp.scale.y) > 0.015) sp.scale.set(h * aspect, h, 1);
   }
+  return more;
 }
 
 function applyLabels() {
+  // 贴图尚未生成的标签保持隐藏，否则会闪出白色方块。
   for (let i = 0; i < state.labels.length; i++) {
-    state.labels[i].sprite.visible = state.labelsOn;
+    const sp = state.labels[i].sprite;
+    sp.visible = state.labelsOn && Boolean(sp.material.map);
   }
 }
 

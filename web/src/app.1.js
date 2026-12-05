@@ -62,6 +62,16 @@ const state = {
 
 function campusById(id) { return CAMPUSES.filter(c => c.id === id)[0] || CAMPUSES[0]; }
 function currentBuildings() { return ALL_BUILDINGS.filter(b => b.campus === state.campusId); }
+const campusCeilings = {};
+function campusCeiling(id) {
+  if (campusCeilings[id] == null) {
+    campusCeilings[id] = ALL_BUILDINGS.filter(b => b.campus === id).reduce((max, b) => Math.max(
+      max, b.h || 0,
+      ...((b.detail && b.detail.parts) || []).map(p => (p.base || 0) + (p.h || 0))
+    ), 0);
+  }
+  return campusCeilings[id];
+}
 function activeCampusObj() { return campusById(state.campusId); }
 function fmtArea(v) { return v >= 10000 ? (v / 10000).toFixed(1) + ' 万㎡' : Math.round(v) + ' ㎡'; }
 function catColor(cat) { return CAT_COLORS[cat] || '#7c8a8f'; }
@@ -99,15 +109,15 @@ try {
   renderer = new THREE.WebGLRenderer({
     antialias: !isMobile,
     powerPreference: 'high-performance',
-    // Keep thin roof and field layers distinct in long-distance campus views.
-    logarithmicDepthBuffer: true
+    depth: true
   });
 } catch (err) {
   showWebGLError();
   console.warn('[campus3d] WebGL 不可用：', err);
   return;
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+// 对数深度缓冲在手机 GPU 上会加剧屋顶与场地的闪面，改用逐帧收紧的近远裁剪面来保住深度精度。
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.15 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -117,7 +127,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('#scene').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 5000);
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 3, 5000);
 camera.position.set(420, 520, 620);
 
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
