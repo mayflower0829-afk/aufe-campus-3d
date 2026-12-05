@@ -11,31 +11,10 @@ def optimize(text):
     text = text.replace("  const emap = canvasTexture(e, null);\n  const out = { map: map, emissiveMap: emap };",
                         "  const out = { map };")
     text = text.replace("map: f.map, emissiveMap: f.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0", "map: f.map")
-    text = text.replace("  const info = labelTexture(b.name, b.cat, b.accent);\n", "")
-    text = text.replace("map: info.texture, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: true",
+    # 网页版让楼名始终浮在楼体之上，小程序里改为被遮挡，密集处不至于糊成一片。
+    # 惰性贴图、视口剔除和 applyLabels 的白块保护已并入网页源工程，此处不再重复改写。
+    text = text.replace("transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: true",
                         "transparent: true, depthTest: true, depthWrite: false, sizeAttenuation: true")
-    text = text.replace("  sp.scale.set(hWorld * info.aspect, hWorld, 1);", "  sp.visible = false;")
-    text = text.replace("function updateLabels() {", "function updateLabels(textureBudget) {")
-    text = text.replace("  if (!labels) return;\n  const cp = camera.position;", """  if (!labels) return false;
-  const cp = camera.position;
-  const pixel = new THREE.Vector3();
-  let more = false;""")
-    text = text.replace("""    sp.visible = show;
-    if (!show) continue;""", """    pixel.copy(sp.position).project(camera);
-    show = show && pixel.z < 1 && pixel.z > -1 && Math.abs(pixel.x) < 1.16 && Math.abs(pixel.y) < 1.16;
-    if (show && !sp.material.map) {
-      if (textureBudget <= 0) {
-        more = true;
-        sp.visible = false;
-        continue;
-      }
-      textureBudget--;
-      sp.material.map = labelTexture(b.name, b.cat, b.accent).texture;
-      sp.material.needsUpdate = true;
-    }
-    sp.visible = show;
-    if (!show) continue;""")
-    text = text.replace("\n}\n\nfunction applyLabels()", "\n  return more;\n}\n\nfunction applyLabels()", 1)
     text = text.replace("ribbon(width,0.058,marked ?", "ribbon(width,marked?0.069:0.058,marked ?")
     text = text.replace("  const endpoints = new Map(), junctions = new Map();",
                         "  const endpoints = new Map(), junctions = new Map();\n  const ribbons = new THREE.Group();")

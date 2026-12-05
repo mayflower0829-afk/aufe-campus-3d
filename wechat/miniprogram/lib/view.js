@@ -124,7 +124,8 @@ class CampusView{
     const r=this.distance*Math.sin(this.pitch);
     this.camera.position.set(this.target.x+r*Math.sin(this.angle),this.target.y+this.distance*Math.cos(this.pitch),this.target.z+r*Math.cos(this.angle));
     this.camera.lookAt(this.target);this.camera.updateMatrixWorld();
-    const near=clamp((this.camera.position.y-(this.highestRoof||0))*.32,3,40);
+    // 近裁剪面同时受视线高度和到目标的距离约束，避免贴脸的建筑被切掉。
+    const near=clamp(Math.min((this.camera.position.y-(this.highestRoof||0))*.32,this.distance*.12),3,40);
     const far=Math.min(5900,this.distance+1600);
     if(this.camera.near!==near||this.camera.far!==far){
       this.camera.near=near;this.camera.far=far;

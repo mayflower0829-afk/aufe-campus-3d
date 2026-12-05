@@ -605,11 +605,13 @@ function hashStr(s) {
 
 /* 添加文字标签 */
 function addLabel(b, parent, yOverride) {
+  // 贴图留到相机稳定后逐帧生成，避免首屏为上百个楼名同时开画布。
   const mat = new THREE.SpriteMaterial({
     transparent: true, depthTest: true, depthWrite: false, sizeAttenuation: true
   });
   const sp = new THREE.Sprite(mat);
   const hWorld = (b.cat === '湖' || b.cat === '广场') ? 4.4 : 5.0;
+  sp.scale.set(hWorld * 2.6, hWorld, 1);
   sp.visible = false;
   sp.position.set(b.x, yOverride != null ? yOverride : ((b.h || 0) + 5.0), b.z);
   sp.userData.bid = b.id;
@@ -2900,8 +2902,10 @@ function updateLabels(textureBudget) {
 }
 
 function applyLabels() {
+  // 贴图尚未生成的标签保持隐藏，否则会闪出白色方块。
   for (let i = 0; i < state.labels.length; i++) {
-    state.labels[i].sprite.visible = state.labelsOn;
+    const sp = state.labels[i].sprite;
+    sp.visible = state.labelsOn && Boolean(sp.material.map);
   }
 }
 
