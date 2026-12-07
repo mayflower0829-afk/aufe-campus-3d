@@ -161,7 +161,7 @@ class CampusView{
   }
   draw(){
     this.limitCamera();this.positionCamera();
-    const remaining=this.model.updateLabels(!this.loading&&Date.now()>=(this.gestureUntil||0)?3:0);
+    const remaining=this.model.updateLabels(!this.loading&&Date.now()>=(this.gestureUntil||0)?3:0,this.width,this.height);
     const t0=Date.now();
     this.renderer.render(this.scene,this.camera);
     this.adapt(Date.now()-t0);
