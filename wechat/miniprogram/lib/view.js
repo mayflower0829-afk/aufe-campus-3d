@@ -44,20 +44,27 @@ class CampusView{
     if(!(w>0&&h>0))return;
     w=Math.round(w);h=Math.round(h);fullHeight=Math.max(h,Math.round(fullHeight));
     const widthChanged=this.width!==w;
-    if(widthChanged){this.baseFull=0;this.cropTop=0;}
-    // 缓冲区高度锁在"面板全收起时"的整幅高度，只增不减，并留 8px 容差吸收测量抖动：
-    // 面板开合、切换标签都不会重分配画布，也就不会闪。
-    const quant=Math.ceil(fullHeight/8)*8;
-    const grow=quant>(this.baseFull||0)+8;
-    const base=grow||!this.baseFull?quant:this.baseFull;
-    this.baseFull=base;
-    if(!widthChanged&&!grow&&this.height===h)return;
-    this.width=w;this.height=h;this.fullHeight=base;
+    // 容差吸收面板测量抖动：只有宽度变化或整幅高度明显变化才重建缓冲区，否则一改布局就整屏闪一下。
+    const baseChanged=widthChanged||Math.abs((this.fullHeight??0)-fullHeight)>6;
+    if(!baseChanged&&this.height===h)return;
+    this.width=w;this.height=h;this.fullHeight=fullHeight;
+    if(baseChanged)this.cropTop=0;
     this.updateProjection();
-    if(widthChanged||grow)this.renderer.setSize(w,base,false);
+    // 面板开合只改投影裁切。缓冲区只在旋转屏幕等基准尺寸变化时重建。
+    if(baseChanged)this.renderer.setSize(w,fullHeight,false);
     // 重新取景只在宽度（横竖屏）变化时做；面板开合不重设机位，否则画面会跳一下。
     if(widthChanged&&this.framing){this.centerProjection();this.fit();}
     if(this.model)this.draw();
+  }
+  // 抽屉动画期间用：缓冲区与可见区域严格等比，避免画布被拉伸变形
+  fitTo(w,h){
+    if(!(w>0&&h>0))return;
+    w=Math.round(w);h=Math.round(h);
+    if(this.width===w&&this.height===h&&this.baseFull===h)return;
+    this.width=w;this.height=h;this.baseFull=h;this.fullHeight=h;this.cropTop=0;
+    this.updateProjection();
+    this.renderer.setSize(w,h,false);
+    if(this.model){this.limitCamera();this.positionCamera();this.renderer.render(this.scene,this.camera);}
   }
   updateProjection(){
     this.cropTop=clamp(this.cropTop||0,0,this.fullHeight-this.height);

@@ -21,7 +21,7 @@ function gesture(touches,rect){
   return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y),angle:Math.atan2(b.y-a.y,b.x-a.x),count:2};
 }
 Page({
-  data:{campus:'west',mode:'map',sheetHint:'',dragHint:'',dragging:false,dragY:0,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
+  data:{campus:'west',mode:'map',sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
   onLoad(){this.prepare('west');},
   onReady(){
     this.createSelectorQuery().select('#campus').fields({node:true,size:true,rect:true}).exec(rows=>{
@@ -31,8 +31,24 @@ Page({
         this.canvasRect=box;
         const dpr=wx.getWindowInfo?wx.getWindowInfo().pixelRatio:wx.getSystemInfoSync().pixelRatio;
         this.view=new CampusView(box.node,box.width,box.height,dpr);
+        this.stageW=Math.round(box.width);
+        this.measureStage();
         this.loadCampus(this.data.campus);
       }catch(err){this.sceneError(err);}
+    });
+  },
+  // 量一次舞台与工具条高度，后续抽屉动画按解析高度直接改画布，不再反复查询节点
+  measureStage(){
+    const q=this.createSelectorQuery();
+    q.select('#stage').boundingClientRect();
+    q.select('.map-toolbar').boundingClientRect();
+    q.exec(([stage,bar])=>{
+      if(!stage||!stage.height)return;
+      this.stageH=Math.round(stage.height);
+      this.toolbarH=bar?Math.round(bar.height):48;
+      this.peekH=stage.height>0?Math.min(200,Math.max(150,Math.round(stage.height*0.24))):172;
+      if(this.collapsed()&&!this.dockTimer)this.setData({dockHeight:this.peekH});
+      if(this.view)this.resizeMap();
     });
   },
   loadCampus(id){
@@ -87,7 +103,32 @@ Page({
     }
     if(mode!=='map')this.lastMode=mode;
     updates.sheetHint=this.data.pickSide?this.data.hint||'点选地图上的道路或楼栋':this.hintText();
-    this.setData(updates,()=>this.resizeMap(after));
+    this.setData(updates,()=>this.animateDock(this.dockTarget(mode),()=>this.resizeMap(after)));
+  },
+  // 缓动拉开/收起：每帧同时调抽屉高度与画布高度，避免画布被拉伸变形
+  animateDock(target,done){
+    clearTimeout(this.dockTimer);
+    const from=this.data.dockHeight||this.peekH||120;
+    const t0=Date.now(),dur=240;
+    const step=()=>{
+      const p=Math.min(1,(Date.now()-t0)/dur);
+      const e=1-Math.pow(1-p,3);
+      const h=Math.round(from+(target-from)*e);
+      this.setData({dockHeight:h},()=>{
+        if(this.stageW&&this.view&&this.stageH){
+          const canvasH=Math.max(140,this.stageH-this.toolbarH-h);
+          this.view.fitTo(this.stageW,canvasH);
+        }
+        if(p<1)this.dockTimer=setTimeout(step,16);
+        else if(typeof done==='function')done();
+      });
+    };
+    step();
+  },
+  dockTarget(mode){
+    const collapsed=mode==='map'&&!this.data.pickSide&&!this.data.selected;
+    if(collapsed)return this.peekH||120;
+    return Math.round((this.stageH||600)*0.56);
   },
   hintText(){
     const name=this.data.campus==='east'?'东校区':'西校区';

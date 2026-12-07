@@ -14,8 +14,8 @@ button[disabled] { opacity:.55; }
 .campuses .active { background:#fff; color:#25408f; box-shadow:0 1rpx 5rpx rgba(37,64,143,.13); font-weight:700; }
 .workspace,.map { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; }
 .viewport { flex:1; min-height:0; background:#e6efeb; }
-.dock { flex:none; background:#fff; min-width:0; border-radius:18rpx 18rpx 0 0;
-  box-shadow:0 -2px 12px rgba(23,38,73,.10); transition:transform .22s cubic-bezier(.2,.7,.3,1); }
+.dock { flex:none; background:#fff; min-width:0; border-radius:18rpx 18rpx 0 0; overflow:hidden;
+  box-shadow:0 -2px 12px rgba(23,38,73,.10); }
 .dock.dragging { transition:none; }
 /* 手柄：44px 触控高度，视觉只占 4px 横条 */
 .grip { display:flex; flex-direction:column; align-items:center; gap:4px; min-height:48px; padding:8px 0 4px; box-sizing:border-box; }
@@ -30,7 +30,7 @@ button[disabled] { opacity:.55; }
 .peek-actions button { flex:1; min-height:44px; }
 /* 固定高度：切「校园/找地点/步行路线」时面板高度不变，画布尺寸就不会跳，避免闪一下 */
 .panel-scroll { box-sizing:border-box; height:clamp(150px,29vh,218px); }
-.finder { display:flex; flex-direction:column; box-sizing:border-box; max-height:min(58vh,520px); min-height:0; padding:0 16px 12px; }
+.finder { display:flex; flex-direction:column; box-sizing:border-box; height:100%; min-height:0; padding:0 16px 10px; }
 .finder-header { flex:none; padding:5px 0 4px; }
 .finder-heading,.finder-input { display:flex; align-items:center; gap:8px; }
 .finder-heading { justify-content:space-between; }
@@ -50,7 +50,7 @@ canvas { width:100%; height:100%; display:block; }
 .tool-group { display:flex; align-items:center; flex:none; min-width:0; padding:2rpx; background:#edf1f8; border-radius:13rpx; }
 .tool-group button { min-width:44px; min-height:40px; padding:4px 8px; font-size:14px; border-radius:11rpx; background:transparent; }
 .tool-group .scale { font-size:24px; line-height:1; }
-.panel { flex:none; padding:11rpx 24rpx 13rpx; background:#fff; }
+.panel { flex:none; box-sizing:border-box; max-height:100%; overflow-y:auto; padding:11rpx 24rpx 13rpx; background:#fff; }
 .panel text { display:block; }
 .heading { margin:4rpx 0 6rpx; font-size:35rpx; font-weight:700; }
 .desc,.tip,.meta,.message { font-size:23rpx; line-height:1.5; color:#52617b; }

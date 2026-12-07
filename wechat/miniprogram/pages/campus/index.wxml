@@ -7,7 +7,7 @@
     <button data-id="west" class="{{campus==='west'?'active':''}}" bindtap="campusTap">龙湖西校区</button>
     <button data-id="east" class="{{campus==='east'?'active':''}}" bindtap="campusTap">龙湖东校区</button>
   </view></view>
-  <view class="workspace">
+  <view id="stage" class="workspace">
     <view class="map">
       <view class="viewport">
         <canvas id="campus" type="webgl" disable-scroll="{{true}}" bindtouchstart="start" catchtouchmove="move" bindtouchend="finish" bindtouchcancel="cancel"></canvas>
@@ -21,7 +21,7 @@
         </view>
       </view>
     </view>
-    <view class="dock {{mode==='map'&&!pickSide&&!selected?'dock-idle':''}} {{dragging?'dragging':''}}" style="transform:translateY({{dragY}}px)">
+    <view class="dock {{mode==='map'&&!pickSide&&!selected?'dock-idle':''}} {{dragging?'dragging':''}}" style="height:{{dockHeight}}px">
       <view class="grip" bindtouchstart="sheetStart" catchtouchmove="sheetMove" bindtouchend="sheetEnd" bindtouchcancel="sheetEnd">
         <view class="grip-bar"></view>
         <view class="grip-row">
