@@ -26,7 +26,7 @@
         <view class="grip-bar"></view>
         <view class="grip-row">
           <text class="grip-hint">{{dragHint||sheetHint}}</text>
-          <view class="grip-btn" catchtap="sheetToggle">
+          <view class="grip-btn" data-grip="btn" catchtap="sheetToggle">
             <text class="grip-action">{{mode==='map'&&!pickSide&&!selected?'展开':'收起'}}</text>
             <text class="grip-chev {{mode==='map'&&!pickSide&&!selected?'':'up'}}">︿</text>
           </view>

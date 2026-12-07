@@ -357,7 +357,7 @@ Page({
     if(!Number.isFinite(next.x)||!Number.isFinite(next.y))return;
     if(next.count!==prev.count){this.prev=next;this.drag=true;this.resetTwist();return;}
     if(!this.drag){
-      if(Math.hypot(next.x-this.down.x,next.y-this.down.y)<5)return;
+      if(Math.hypot(next.x-this.down.x,next.y-this.down.y)<9)return;
       this.drag=true;
     }
     let ratio=1,twist=0,pitch=0;

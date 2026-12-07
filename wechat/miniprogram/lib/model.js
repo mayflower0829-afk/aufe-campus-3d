@@ -2974,7 +2974,7 @@ function updateLabels(textureBudget, viewW, viewH) {
     if (d < 62 && (!sel || sel.id !== b.id)) show = false;
     pixel.copy(sp.position).project(camera);
     show = show && pixel.z < 1 && pixel.z > -1 && Math.abs(pixel.x) < 1.16 && Math.abs(pixel.y) < 1.16;
-    if (!show) { sp.visible = false; continue; }
+    if (!show) { sp.visible = false; sp.userData.pick = null; continue; }
     cand.push({ it, sp, b, d, nx: pixel.x, ny: pixel.y, rank: labelRank(b, sel) });
   }
   // 重要的先占位，后面的撞上就让路
@@ -2992,7 +2992,7 @@ function updateLabels(textureBudget, viewW, viewH) {
     const cx = (c.nx * 0.5 + 0.5) * W, cy = (0.5 - c.ny * 0.5) * H;
     const rect = { l: cx - pxW / 2 - 3, r: cx + pxW / 2 + 3, t: cy - pxH / 2 - 2, m: cy + pxH / 2 + 2, rank: c.rank };
     const hit = placed.find(p => rect.l < p.r && rect.r > p.l && rect.t < p.m && rect.m > p.t);
-    if (hit && hit.rank <= c.rank) { sp.visible = false; continue; }
+    if (hit && hit.rank <= c.rank) { sp.visible = false; sp.userData.pick = null; continue; }
     if (!sp.material.map) {
       if (textureBudget <= 0) { more = true; sp.visible = false; continue; }
       textureBudget--;
@@ -3001,6 +3001,8 @@ function updateLabels(textureBudget, viewW, viewH) {
     }
     sp.visible = true;
     if (Math.abs(h - sp.scale.y) > 0.015) sp.scale.set(h * aspect, h, 1);
+    // 记录屏幕矩形：点名字也算点到这栋楼，手指不用抠到楼体边缘
+    sp.userData.pick = rect;
     placed.push(rect);
   }
   return more;

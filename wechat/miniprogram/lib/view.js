@@ -225,6 +225,12 @@ class CampusView{
     return hit?[hit.x,hit.z]:null;
   }
   pick(x,y){
+    // 先按标签屏幕矩形判定：点名字也能选中，手指不必落在楼体上
+    const items=this.model.group.userData.labels;
+    for(const it of items){
+      const r=it.sprite.userData&&it.sprite.userData.pick;
+      if(it.sprite.visible&&r&&x>=r.l&&x<=r.r&&y>=r.t&&y<=r.m)return it.b.id;
+    }
     this.ray.setFromCamera({x:2*x/this.width-1,y:1-2*y/this.height},this.camera);
     const objects=this.model.group.userData;
     const labels=objects.labels.map(item=>item.sprite).filter(s=>s.visible);
