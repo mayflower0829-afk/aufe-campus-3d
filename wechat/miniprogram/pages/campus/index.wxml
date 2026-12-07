@@ -144,6 +144,12 @@
     <text wx:if="{{gestureTip}}" class="peek-tip">{{gestureTip}}</text>
     <text class="peek-note">示意模型 · 距离为估算值，仅供校园内参考</text>
   </view>
+  <scroll-view wx:if="{{recent.length}}" class="recent" scroll-x scroll-with-animation hidden="{{!(mode==='map'&&!pickSide&&!selected)}}">
+    <view class="recent-row">
+      <text class="recent-label">最近</text>
+      <button wx:for="{{recent}}" wx:key="id" class="recent-chip" data-id="{{item.id}}" bindtap="recentTap">{{item.name}}</button>
+    </view>
+  </scroll-view>
     </view>
   </view>
 </view>

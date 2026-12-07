@@ -33,8 +33,30 @@ function gesture(touches,rect){
   return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y),angle:Math.atan2(b.y-a.y,b.x-a.x),count:2};
 }
 Page({
-  data:{campus:'west',mode:'map',sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,autoHeight:false,gestureTip:"",status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
-  onLoad(){this.prepare('west');this.showGestureTip();},
+  data:{campus:'west',mode:'map',sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,autoHeight:false,gestureTip:"",recent:[],status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
+  onLoad(){this.loadRecent();this.prepare('west');this.showGestureTip();},
+  // 最近浏览：本地记住最近 4 个地点，收起态可直接回看
+  loadRecent(){
+    try{
+      const ids=(wx.getStorageSync('campus3d.recent')||[]).filter(id=>byId.has(id)).slice(0,4);
+      this.recentIds=ids;
+      this.setData({recent:ids.map(id=>({id,name:byId.get(id).name}))});
+    }catch(err){this.recentIds=[];this.setData({recent:[]});}
+  },
+  recordRecent(id){
+    const place=byId.get(id);if(!place)return;
+    const ids=(this.recentIds||[]).filter(x=>x!==id);ids.unshift(id);
+    this.recentIds=ids.slice(0,4);
+    try{wx.setStorageSync('campus3d.recent',this.recentIds);}catch(err){}
+    this.setData({recent:this.recentIds.map(x=>({id:x,name:byId.get(x).name}))},()=>{
+      if(this.collapsed())this.measureStage();
+    });
+  },
+  recentTap(e){
+    const id=e.currentTarget.dataset.id;
+    if(id)this.select(id);
+  },
+  noop(){},
   // 首次使用给一次手势提示，之后不再打扰
   showGestureTip(){
     try{
@@ -67,15 +89,15 @@ Page({
     q.select('#stage').boundingClientRect();
     q.select('.map-toolbar').boundingClientRect();
     q.select('.grip').boundingClientRect();
-    q.select('.peek').boundingClientRect();
-    q.exec(([stage,bar,grip,peek])=>{
+    q.select('#dock').boundingClientRect();
+    q.exec(([stage,bar,grip,dock])=>{
       if(!stage||!stage.height)return;
       this.stageH=Math.round(stage.height);
       this.toolbarH=bar?Math.round(bar.height):48;
-      // 收起态高度 = 手柄 + 收起内容实测，比比例估算贴合内容
+      // 收起态高度直接量整个 dock，包含手柄、搜索入口和最近浏览
       const wi=(wx.getWindowInfo?wx.getWindowInfo():(wx.getSystemInfoSync?wx.getSystemInfoSync():{}))||{};
       this.safeBottom=wi.safeArea&&wi.windowHeight?Math.max(0,Math.round(wi.windowHeight-wi.safeArea.bottom)):0;
-      if(grip&&peek&&grip.height<120&&peek.height<400)this.peekH=Math.round(grip.height+peek.height+2+this.safeBottom);
+      if(grip&&dock&&dock.height>grip.height&&dock.height<400)this.peekH=Math.round(dock.height+this.safeBottom);
       else if(!this.peekH)this.peekH=Math.min(200,Math.max(150,Math.round(stage.height*0.24)));
       if(this.collapsed()&&!this.dockTimer)this.setData({dockHeight:this.peekH});
       if(this.view)this.resizeMap();
@@ -266,6 +288,7 @@ Page({
   },
   select(id,focus=true){
     const b=byId.get(id);if(!b)return;
+    this.recordRecent(id);
     this.switchTo(b.campus);
     const selected={id,name:b.name,desc:b.desc,cat:b.cat};
     this.setData({selected},()=>{

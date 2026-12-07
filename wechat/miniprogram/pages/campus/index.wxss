@@ -33,6 +33,11 @@ button[disabled] { opacity:.55; }
 .peek-input { display:flex; align-items:center; height:40px; padding:0 12px; border:1px solid #a8b9dc; border-radius:10px; font-size:14px; color:#8a97ad; background:#fff; }
 .peek-actions { display:flex; gap:12px; }
 .peek-actions button { flex:1; min-height:44px; }
+.recent { flex:none; padding:0 16px 10px; }
+.recent-row { display:flex; align-items:center; gap:8px; }
+.recent-label { flex:none; font-size:12px; color:#8a97ad; }
+.recent-chip { flex:none; min-height:32px; padding:0 10px; border:0; border-radius:16px; font-size:12px; color:#36507a; background:#f2f6fb; line-height:32px; }
+.recent-chip:active { background:#e4edf9; }
 /* 固定高度：切「校园/找地点/步行路线」时面板高度不变，画布尺寸就不会跳，避免闪一下 */
 .panel-scroll { box-sizing:border-box; height:clamp(150px,29vh,218px); }
 .finder { display:flex; flex-direction:column; box-sizing:border-box; height:100%; min-height:0; padding:0 16px 10px; }
