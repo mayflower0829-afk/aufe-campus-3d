@@ -3,6 +3,18 @@ const routing=require('../../lib/routes');
 const CampusView=require('../../lib/view');
 const byId=new Map(data.buildings.map(b=>[b.id,b]));
 const ROTATION_THRESHOLD=.055;
+// 展开态先给分类入口：常用类型直接点，其余靠搜索
+const CAT_GROUPS=[
+  {k:'',label:'全部'},
+  {k:'教学楼',label:'教学楼'},
+  {k:'宿舍',label:'宿舍'},
+  {k:'食堂',label:'食堂'},
+  {k:'图书馆',label:'图书馆'},
+  {k:'体育',label:'体育场馆',cats:['体育馆','田径场','篮球场','排球场','网球场','足球场','草坪']},
+  {k:'景观',label:'景观',cats:['公园','湖','广场','雕塑']}
+];
+function inGroup(b,g){return !g.k||(g.cats?g.cats.includes(b.cat):b.cat===g.k);}
+
 function matchScore(b,q){
   const name=key(b.name),id=key(b.id);
   if(name===q||id===q)return 0;
@@ -21,7 +33,7 @@ function gesture(touches,rect){
   return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y),angle:Math.atan2(b.y-a.y,b.x-a.x),count:2};
 }
 Page({
-  data:{campus:'west',mode:'map',sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
+  data:{campus:'west',mode:'map',sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
   onLoad(){this.prepare('west');},
   onReady(){
     this.createSelectorQuery().select('#campus').fields({node:true,size:true,rect:true}).exec(rows=>{
@@ -129,7 +141,12 @@ Page({
         }
         if(p<1)this.dockTimer=setTimeout(step,16);
         else{
-          if(this.view&&this.view.fastMode)this.view.fastMode(false);
+          if(this.view){
+            if(this.view.fastMode)this.view.fastMode(false);
+            // 地图变矮后按新画幅重新取景，避免校区被裁掉一截（用户手动缩放/聚焦过则不干预）
+            if(this.view.framing){this.view.centerProjection();this.view.fit();}
+            this.view.draw();
+          }
           if(typeof done==='function')done();
         }
       });
@@ -139,7 +156,7 @@ Page({
   dockTarget(mode){
     const collapsed=mode==='map'&&!this.data.pickSide&&!this.data.selected;
     if(collapsed)return this.peekH||120;
-    return Math.round((this.stageH||600)*0.56);
+    return Math.round((this.stageH||600)*0.52);
   },
   hintText(){
     const name=this.data.campus==='east'?'东校区':'西校区';
@@ -187,7 +204,7 @@ Page({
   },
   searchData(query,allCampuses=this.data.allCampuses){
     const q=key(query);
-    const cacheKey=this.data.campus+'|'+allCampuses+'|'+q;
+    const cacheKey=this.data.campus+'|'+allCampuses+'|'+(this.data.catFilter||'')+'|'+q;
     if(this.searchList?.key!==cacheKey){
       let places=this.items;
       if(q){
@@ -198,7 +215,8 @@ Page({
         places=[...this.items,...data.buildings.filter(b=>b.campus!==this.data.campus)
           .sort((a,b)=>a.name.localeCompare(b.name,'zh'))];
       }
-      const rows=places.map(b=>({
+      const group=CAT_GROUPS.find(g=>g.k===(this.data.catFilter||''))||CAT_GROUPS[0];
+      const rows=places.filter(b=>inGroup(b,group)).map(b=>({
         id:b.id,name:b.name,sub:(b.campus==='west'?'西校区':'东校区')+' · '+b.cat+' · '+b.id
       }));
       this.searchList={key:cacheKey,rows};
@@ -208,6 +226,13 @@ Page({
   },
   search(query){
     this.setData({...this.searchData(query),listAnchor:this.nextListAnchor()});
+  },
+  pickCat(e){
+    const cat=e.currentTarget.dataset.cat||'';
+    this.searchList=null;
+    this.setData({catFilter:cat,listAnchor:this.nextListAnchor()},()=>{
+      this.setData(this.searchData(this.data.query));
+    });
   },
   toggleFinderScope(){
     const allCampuses=!this.data.allCampuses;

@@ -45,6 +45,11 @@
         <button wx:if="{{routeSide ? routeQuery : query}}" class="finder-action" bindtap="clearFinder">清除</button>
       </view>
     </view>
+    <scroll-view wx:if="{{!routeSide}}" class="chips" scroll-x scroll-with-animation>
+      <view class="chips-row">
+        <button wx:for="{{catGroups}}" wx:key="k" class="chip {{catFilter===item.k?'on':''}}" data-cat="{{item.k}}" bindtap="pickCat">{{item.label}}</button>
+      </view>
+    </scroll-view>
     <scroll-view class="finder-results" scroll-y scroll-into-view="{{listAnchor}}">
       <view id="{{listAnchor}}" class="finder-anchor"></view>
       <button wx:for="{{routeSide ? routeMatches : results}}" wx:key="id" class="finder-item" bindtap="finderChoice" data-id="{{item.id}}" data-index="{{item.index}}">
