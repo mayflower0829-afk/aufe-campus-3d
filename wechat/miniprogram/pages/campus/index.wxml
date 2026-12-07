@@ -13,7 +13,7 @@
         <canvas id="campus" type="webgl" disable-scroll="{{true}}" bindtouchstart="start" catchtouchmove="move" bindtouchend="finish" bindtouchcancel="cancel"></canvas>
       </view>
       <view class="map-toolbar">
-        <text class="gesture-note">{{status||'单指拖动 · 双指缩放和旋转'}}</text>
+        <text wx:if="{{status}}" class="gesture-note">{{status}}</text>
         <view class="tool-group" aria-label="地图视角">
           <button class="scale" data-ratio="0.769230769" disabled="{{!!status}}" bindtap="zoomMap" aria-label="缩小地图">−</button>
           <button class="scale" data-ratio="1.3" disabled="{{!!status}}" bindtap="zoomMap" aria-label="放大地图">+</button>
@@ -21,7 +21,7 @@
         </view>
       </view>
     </view>
-    <view class="dock {{mode==='map'&&!pickSide&&!selected?'dock-idle':''}} {{dragging?'dragging':''}}" style="height:{{dockHeight}}px">
+    <view id="dock" class="dock {{mode==='map'&&!pickSide&&!selected?'dock-idle':''}} {{dragging?'dragging':''}} {{autoHeight?'dock-auto':''}}" style="height:{{autoHeight?'auto':dockHeight+'px'}}">
       <view class="grip" bindtouchstart="sheetStart" catchtouchmove="sheetMove" bindtouchend="sheetEnd" bindtouchcancel="sheetEnd">
         <view class="grip-bar"></view>
         <view class="grip-row">
@@ -60,18 +60,25 @@
     </scroll-view>
   </view>
   <scroll-view wx:else id="panel-scroll" class="panel-scroll" scroll-y scroll-into-view="{{'panel-'+(mode==='route'&&expanded?'steps':mode)}}" hidden="{{mode==='map'&&!pickSide&&!selected}}">
-    <view wx:if="{{mode==='map'}}" id="panel-map" class="panel" hidden="{{!pickSide&&!selected}}">
+    <view wx:if="{{mode==='map'}}" id="panel-map" class="panel panel-place" hidden="{{!pickSide&&!selected}}">
       <view wx:if="{{pickSide}}" class="row">
         <text class="tip">{{hint || (pickSide==='origin'?'点选起点的道路或楼栋':'点选终点的道路或楼栋')}}</text>
         <button bindtap="cancelPick">取消</button>
       </view>
       <block wx:elif="{{selected}}">
         <view class="route-top">
-          <view><text class="meta">{{selected.cat}} · {{selected.id}}</text><text class="heading">{{selected.name}}</text></view>
-          <button class="route-link" bindtap="closeCard">关闭</button>
+          <view class="place-head">
+            <view class="place-title">
+              <text class="place-name">{{selected.name}}</text>
+              <text class="place-cat">{{selected.cat}} · {{selected.id}}</text>
+            </view>
+            <view class="icon-btn" catchtap="closeCard" aria-label="关闭介绍">✕</view>
+          </view>
         </view>
-        <text class="desc">{{selected.desc}}</text>
-        <view class="row route-actions">
+        <scroll-view class="place-body" scroll-y>
+          <text class="place-desc">{{selected.desc}}</text>
+        </scroll-view>
+        <view class="place-actions">
           <button bindtap="fromCard" data-side="origin">从这里出发</button>
           <button class="primary" bindtap="fromCard" data-side="end">导航到这</button>
         </view>

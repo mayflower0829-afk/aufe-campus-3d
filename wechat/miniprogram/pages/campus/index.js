@@ -33,7 +33,7 @@ function gesture(touches,rect){
   return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y),angle:Math.atan2(b.y-a.y,b.x-a.x),count:2};
 }
 Page({
-  data:{campus:'west',mode:'map',sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
+  data:{campus:'west',mode:'map',sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,autoHeight:false,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
   onLoad(){this.prepare('west');},
   onReady(){
     this.createSelectorQuery().select('#campus').fields({node:true,size:true,rect:true}).exec(rows=>{
@@ -126,7 +126,21 @@ Page({
   // 抽屉切换只重排一次、重绘一次：动画交给内容层（CSS 缓入），画布不再逐帧重建，杜绝闪烁
   animateDock(target,done){
     clearTimeout(this.dockTimer);
-    this.setData({dockHeight:Math.round(target)},()=>{
+    const auto=target===0;
+    this.setData({dockHeight:auto?0:Math.round(target),autoHeight:auto},()=>{
+      if(auto){
+        // 介绍卡按内容撑开：量完抽屉实际高度再定画布
+        this.createSelectorQuery().select('#dock').boundingClientRect().exec(([box])=>{
+          const dockH=box&&box.height?Math.round(box.height):320;
+          if(this.view&&this.stageW&&this.stageH){
+            const canvasH=Math.max(140,this.stageH-this.toolbarH-dockH);
+            this.view.fitTo(this.stageW,canvasH);
+            if(this.view.framing){this.view.centerProjection();this.view.fit();this.view.draw();}
+          }
+          if(typeof done==='function')done();
+        });
+        return;
+      }
       if(this.view&&this.stageW&&this.stageH){
         const canvasH=Math.max(140,this.stageH-this.toolbarH-Math.round(target));
         this.view.fitTo(this.stageW,canvasH);
@@ -136,6 +150,7 @@ Page({
     });
   },
   dockTarget(mode){
+    if(mode==='map'&&this.data.selected)return 0; // 介绍卡按内容高度
     const collapsed=mode==='map'&&!this.data.pickSide&&!this.data.selected;
     if(collapsed)return this.peekH||120;
     return Math.round((this.stageH||600)*0.52);
