@@ -105,6 +105,9 @@ svg{display:block;width:20px;height:20px}
 .tool:hover{color:#fff;background:rgba(255,255,255,.09)}
 .tool.active{color:#fff;background:linear-gradient(150deg,var(--accent),var(--accent-deep));box-shadow:0 6px 16px rgba(37,67,153,.35)}
 .tool[data-act="night"].active{background:linear-gradient(150deg,#3f6f95,#274766);box-shadow:0 6px 16px rgba(63,111,149,.35)}
+/* 信息卡展开时工具条左移避让，避免俯视/巡览/夜景被盖住 */
+@media (min-width:861px){body.info-open .toolbar{right:360px}}
+@media (max-width:860px),(max-height:520px) and (orientation:landscape){body.info-open .toolbar{right:auto}}
 
 /* ===== 指北针 ===== */
 .compass{
@@ -168,7 +171,7 @@ svg{display:block;width:20px;height:20px}
 .drawer{
   position:absolute;z-index:34;left:0;top:0;bottom:0;width:352px;
   display:flex;flex-direction:column;
-  background:linear-gradient(180deg,rgba(250,246,238,.98),rgba(244,238,228,.97));
+  background:linear-gradient(180deg,#faf6ee,#f4eee4);
   color:var(--ink);box-shadow:26px 0 60px rgba(0,0,0,.3);
   transform:translateX(-104%);transition:transform .4s cubic-bezier(.22,.9,.26,1);
 }
@@ -351,6 +354,8 @@ svg{display:block;width:20px;height:20px}
   .brand{grid-row:1;grid-column:1;gap:7px}.brand-text h1{font-size:15px}
   .top-actions{grid-row:1;grid-column:2}.campus-tabs{grid-row:2;grid-column:1 / -1;justify-self:start}
   .top-actions .icon-btn{min-height:40px}.brand-text p{display:block}
+  /* 顶栏两行布局时，toast 下移避开校区切换标签 */
+  .toast{top:calc(104px + var(--safe-t))}
 }
 
 .swap-row{display:flex;align-items:center;gap:8px;margin:3px 0}
@@ -5079,6 +5084,7 @@ function clearSelection() {
     ui.infoPanel.classList.remove('open');
     ui.infoPanel.setAttribute('aria-hidden', 'true');
   }
+  if (document.body) document.body.classList.remove('info-open');
 }
 function showInfo(b) {
   if (!ui.infoPanel) return;
@@ -5103,6 +5109,7 @@ function showInfo(b) {
   });
   ui.infoPanel.classList.add('open');
   ui.infoPanel.setAttribute('aria-hidden', 'false');
+  if (document.body) document.body.classList.add('info-open');
 }
 
 /* ---------- 校区切换 ---------- */

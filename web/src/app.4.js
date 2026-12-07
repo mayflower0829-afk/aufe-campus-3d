@@ -137,6 +137,7 @@ function clearSelection() {
     ui.infoPanel.classList.remove('open');
     ui.infoPanel.setAttribute('aria-hidden', 'true');
   }
+  if (document.body) document.body.classList.remove('info-open');
 }
 function showInfo(b) {
   if (!ui.infoPanel) return;
@@ -161,6 +162,7 @@ function showInfo(b) {
   });
   ui.infoPanel.classList.add('open');
   ui.infoPanel.setAttribute('aria-hidden', 'false');
+  if (document.body) document.body.classList.add('info-open');
 }
 
 /* ---------- 校区切换 ---------- */
