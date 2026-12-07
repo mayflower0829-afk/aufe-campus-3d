@@ -18,7 +18,7 @@ const CAT_COLORS = {
   '食堂': '#d08a4b', '宿舍': '#a8775c', '校门': '#8a3f34', '广场': '#9b9486', '雕塑': '#8a6a45', '公园': '#7f9a5f', '停车场': '#6f7477', '湖': '#4d8fa8',
   '礼堂': '#9c6b4a', '其他': '#7c8a8f'
 };
-const FLAT_TYPES = { '田径场': 1, '足球场': 1, '篮球场': 1, '排球场': 1, '网球场': 1, '广场': 1, '公园': 1, '停车场': 1, '湖': 1 };
+const FLAT_TYPES = { '田径场': 1, '足球场': 1, '草坪': 1, '篮球场': 1, '排球场': 1, '网球场': 1, '广场': 1, '公园': 1, '停车场': 1, '湖': 1 };
 const FLAT_MAJOR = { '教学楼': 1, '图书馆': 1, '行政楼': 1, '体育馆': 1, '食堂': 1, '宿舍': 1, '礼堂': 1 };
 
 function mulberry32(seed) {
@@ -58,6 +58,33 @@ function grassTexture(base) {
   for (let i = 0; i < 90; i++) {
     x.fillStyle = 'rgba(88,122,60,.10)';
     x.beginPath(); x.ellipse(rnd() * 512, rnd() * 512, 20 + rnd() * 60, 14 + rnd() * 40, rnd() * 3, 0, 7); x.fill();
+  }
+  const t = canvasTexture(c, [1, 1]);
+  texCache.set(key, t);
+  return t;
+}
+
+/* 修剪过的开阔草坪：只有割草条纹和杂草斑，不带任何场地白线 */
+function lawnTexture(base) {
+  const key = 'lawn|' + base;
+  if (texCache.has(key)) return texCache.get(key);
+  const c = makeCanvas(512, 512), x = c.getContext('2d');
+  const green = base || '#74a052';
+  x.fillStyle = green; x.fillRect(0, 0, 512, 512);
+  const rnd = mulberry32(23);
+  // 割草条纹
+  for (let i = 0; i < 8; i++) {
+    x.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,.06)' : 'rgba(20,48,20,.06)';
+    x.fillRect(i * 64, 0, 64, 512);
+  }
+  for (let i = 0; i < 2600; i++) {
+    const px = rnd() * 512, py = rnd() * 512, s = 1 + rnd() * 2.6, v = rnd();
+    x.fillStyle = v < 0.42 ? 'rgba(44,76,34,.18)' : (v < 0.78 ? 'rgba(146,186,104,.18)' : 'rgba(206,220,148,.10)');
+    x.fillRect(px, py, s, s);
+  }
+  for (let i = 0; i < 26; i++) {
+    x.fillStyle = 'rgba(86,120,58,.09)';
+    x.beginPath(); x.ellipse(rnd() * 512, rnd() * 512, 26 + rnd() * 70, 20 + rnd() * 50, rnd() * 3, 0, 7); x.fill();
   }
   const t = canvasTexture(c, [1, 1]);
   texCache.set(key, t);
@@ -251,7 +278,11 @@ function facade(wm, hm, floors, color, accent, style) {
   const rf = clamp(floors || Math.max(1, Math.round(hm / 3.6)), 1, 20);
   const key = rw + '|' + rh + '|' + rf + '|' + color + '|' + accent + '|' + style;
   if (facadeCache.has(key)) return facadeCache.get(key);
-  const W = 256, H = 256;
+  // 立面贴图按楼体实际尺寸给足像素：固定 256×256 铺满整面时，几十米长的大楼近景会糊成色块。
+  const perM = 8;
+  const W = clamp(Math.round(wm * perM), 256, 1024);
+  const H = clamp(Math.max(Math.round(hm * perM), Math.round(rf) * 24), 192, 640);
+  const S = H / 256;
   const c = makeCanvas(W, H), x = c.getContext('2d');
   x.fillStyle = color; x.fillRect(0, 0, W, H);
   const grad = x.createLinearGradient(0, 0, 0, H);
@@ -259,9 +290,9 @@ function facade(wm, hm, floors, color, accent, style) {
   grad.addColorStop(0.6, 'rgba(255,255,255,0)');
   grad.addColorStop(1, 'rgba(0,0,0,.12)');
   x.fillStyle = grad; x.fillRect(0, 0, W, H);
-  x.fillStyle = accent; x.fillRect(0, 0, W, 7);
-  x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(0, 7, W, 3);
-  x.fillStyle = accent; x.globalAlpha = 0.85; x.fillRect(0, H - 11, W, 11); x.globalAlpha = 1;
+  x.fillStyle = accent; x.fillRect(0, 0, W, 7 * S);
+  x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(0, 7 * S, W, 3 * S);
+  x.fillStyle = accent; x.globalAlpha = 0.85; x.fillRect(0, H - 11 * S, W, 11 * S); x.globalAlpha = 1;
   const rnd = mulberry32(rw * 131 + rh * 17 + rf * 7 + style.length * 13);
   const cols = Math.max(2, Math.round(wm / 4.2));
   const rows = Math.max(1, Math.round(rf));
@@ -418,29 +449,30 @@ function facade(wm, hm, floors, color, accent, style) {
 
 /* 文字标签贴图 */
 function labelTexture(text, cat, accent) {
-  const pad = 26, fs = 46, subFs = 22;
+  // 楼名贴图给足像素：世界高度固定 5 米，画布越大屏幕上越锐利，放大看楼名也不发虚。
+  const pad = 40, fs = 68, subFs = 32, H = 176;
   const c = makeCanvas(64, 64), m = c.getContext('2d');
   m.font = '700 ' + fs + 'px "PingFang SC","Microsoft YaHei",sans-serif';
   const tw = m.measureText(text).width;
-  const W = Math.ceil(tw + pad * 2 + 28), H = 118;
+  const W = Math.ceil(tw + pad * 2 + 42);
   c.width = W; c.height = H;
   const x = c.getContext('2d');
   x.clearRect(0, 0, W, H);
-  x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 10; x.shadowOffsetY = 3;
+  x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 15; x.shadowOffsetY = 5;
   x.fillStyle = 'rgba(252,249,242,.95)';
-  roundRect(x, 4, 4, W - 8, H - 10, 26); x.fill();
+  roundRect(x, 6, 6, W - 12, H - 15, 38); x.fill();
   x.shadowColor = 'transparent';
-  x.strokeStyle = 'rgba(20,35,42,.16)'; x.lineWidth = 2;
-  roundRect(x, 4, 4, W - 8, H - 10, 26); x.stroke();
+  x.strokeStyle = 'rgba(20,35,42,.16)'; x.lineWidth = 3;
+  roundRect(x, 6, 6, W - 12, H - 15, 38); x.stroke();
   x.fillStyle = accent || '#b6503c';
-  x.beginPath(); x.arc(30, H / 2 - 2, 8, 0, Math.PI * 2); x.fill();
+  x.beginPath(); x.arc(44, H / 2 - 4, 12, 0, Math.PI * 2); x.fill();
   x.fillStyle = '#16262d';
   x.font = '700 ' + fs + 'px "PingFang SC","Microsoft YaHei",sans-serif';
   x.textBaseline = 'middle';
-  x.fillText(text, 48, H / 2 - 4);
+  x.fillText(text, 70, H / 2 - 7);
   x.fillStyle = 'rgba(22,38,45,.5)';
   x.font = '500 ' + subFs + 'px "PingFang SC","Microsoft YaHei",sans-serif';
-  x.fillText(cat || '', 49, H / 2 + 34);
+  x.fillText(cat || '', 71, H / 2 + 50);
   const t = canvasTexture(c,null);
   t.encoding = THREE.sRGBEncoding;
   t.generateMipmaps = false;
@@ -1410,6 +1442,15 @@ function addFlat(b, parent) {
   if (b.detail?.courts) { tex = markedCourtsTexture(b.detail.courts, w, d); y = 0.063; }
   else if (cat === '田径场') { tex = trackTexture(); y = 0.05; }
   else if (cat === '足球场') { tex = pitchTexture(); y = 0.05; }
+  else if (cat === '草坪') {
+    // 纯草坪：割草条纹平铺，不放任何场地划线与球门。
+    const base = lawnTexture();
+    tex = base.clone();
+    tex.needsUpdate = true;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(Math.max(1, w / 16), Math.max(1, d / 16));
+    y = 0.038;
+  }
   else if (cat === '篮球场') { tex = courtTexture('basketball'); y = 0.05; }
   else if (cat === '排球场') { tex = courtTexture('volleyball'); y = 0.05; }
   else if (cat === '网球场') { tex = courtTexture('tennis'); y = 0.05; }
@@ -2874,8 +2915,10 @@ function updateLabels(textureBudget) {
     const d = cp.distanceTo(sp.position);
     // 远近分级：远景只保留主要建筑名称，避免标签拥挤
     let show = state.labelsOn;
-    if (b.cat === '宿舍' || b.cat === '其他') show = show && d < 380;
+    if (b.cat === '宿舍') show = show && d < 420;
     else if (b.cat === '校门') show = show && d < 1000;
+    // 后勤类（印刷厂、锅炉房、浴池等）位置偏、体量小，放宽到全景可见，避免「找不到」。
+    if (b.cat === '其他') show = state.labelsOn && d < 700;
     const sel = state.selected;
     if (d < 62 && (!sel || sel.id !== b.id)) show = false;
     pixel.copy(sp.position).project(camera);

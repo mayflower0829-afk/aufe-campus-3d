@@ -26,7 +26,8 @@ class CampusView{
       addEventListener(){},removeEventListener(){}
     };
     this.renderer=new THREE.WebGLRenderer({canvas:surface,context});
-    this.renderer.setPixelRatio(Math.min(dpr||1,1.15));
+    // 像素比压到 1.15 会让楼体、贴地和楼名整体发糊；按设备像素比出图（上限 2）保清晰度。
+    this.renderer.setPixelRatio(Math.min(dpr||1,2));
     this.renderer.outputEncoding=THREE.sRGBEncoding;
     this.camera=new THREE.PerspectiveCamera(44,1,3,4400);
     this.scene=new THREE.Scene();this.scene.background=new THREE.Color('#e6efeb');
