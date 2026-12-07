@@ -137,3 +137,10 @@ canvas { width:100%; height:100%; display:block; }
 /* 工具栏压成一条，按钮靠右 */
 .map-toolbar { padding:4px 12px; }
 .map-toolbar .tool-group { margin-left:auto; }
+
+/* 自动高度的抽屉：内容短就收，步骤多时封顶滚动 */
+.dock-auto { max-height:62%; }
+.dock-auto .panel { max-height:none; overflow-y:auto; }
+.dock-auto .step-list { flex:none; height:auto; max-height:34vh; }
+.dock-auto .finder-results { flex:none; height:auto; max-height:34vh; }
+.dock-auto .finder { height:auto; }

@@ -131,7 +131,9 @@ Page({
       if(auto){
         // 介绍卡按内容撑开：量完抽屉实际高度再定画布
         this.createSelectorQuery().select('#dock').boundingClientRect().exec(([box])=>{
-          const dockH=box&&box.height?Math.round(box.height):320;
+          let dockH=box&&box.height?Math.round(box.height):0;
+          // 量不到或量飞了（首次渲染、动画中）时回落到半屏，避免把地图压没
+          if(!dockH||dockH<150||dockH>(this.stageH||600)-160)dockH=Math.round((this.stageH||600)*0.5);
           if(this.view&&this.stageW&&this.stageH){
             const canvasH=Math.max(140,this.stageH-this.toolbarH-dockH);
             this.view.fitTo(this.stageW,canvasH);
@@ -149,51 +151,15 @@ Page({
       if(typeof done==='function')done();
     });
   },
+  // 除收起态外，抽屉一律按内容高度；max-height 兜住长列表
   dockTarget(mode){
-    if(mode==='map'&&this.data.selected)return 0; // 介绍卡按内容高度
-    const collapsed=mode==='map'&&!this.data.pickSide&&!this.data.selected;
-    if(collapsed)return this.peekH||120;
-    return Math.round((this.stageH||600)*0.52);
+    return this.collapsed()?(this.peekH||120):0;
   },
   hintText(){
     const name=this.data.campus==='east'?'东校区':'西校区';
     return name+' · '+(this.items?this.items.length:0)+' 处地点 · 点楼看介绍';
   },
   collapsed(){return this.data.mode==='map'&&!this.data.pickSide&&!this.data.selected;},
-  openSearch(){this.tab('search');},
-  openRoute(){this.tab('route');},
-  sheetToggle(){this.tab(this.collapsed()?(this.lastMode||'search'):'map');},
-  sheetStart(e){
-    const t=e.touches&&e.touches[0];
-    if(!t)return;
-    this.sheetY=t.clientY;this.sheetT=Date.now();this.sheetRaw=0;this.sheetPeak=0;
-    this.setData({dragging:true});
-  },
-  sheetMove(e){
-    if(this.sheetY==null)return;
-    const t=e.touches&&e.touches[0];
-    if(!t)return;
-    const dy=t.clientY-this.sheetY;
-    this.sheetRaw=dy;
-    // 只记录方向与力度，反馈写在手柄那一行（抽屉本体上移会钻进原生画布下面，看不见）
-    if(Math.abs(dy)>Math.abs(this.sheetPeak))this.sheetPeak=dy;
-    let next='';
-    if(dy<-24)next=this.collapsed()?'松手展开找地点':'已展开';
-    else if(dy>24)next='松手收起';
-    if(next!==this.data.dragHint)this.setData({dragHint:next});
-  },
-  sheetEnd(){
-    if(this.sheetY==null)return;
-    const moved=this.sheetPeak||0;
-    const fast=moved/Math.max(1,Date.now()-this.sheetT);
-    this.sheetY=null;this.sheetRaw=0;this.sheetPeak=0;
-    this.setData({dragging:false,dragHint:''});
-    const wasCollapsed=this.collapsed();
-    if(Math.abs(moved)<10){this.fire();this.sheetToggle();return;}
-    if(wasCollapsed&&(moved<-36||fast<-0.4)){this.fire();this.tab(this.lastMode||'search');}
-    else if(!wasCollapsed&&(moved>36||fast>0.4)){this.fire();this.tab('map');}
-  },
-  fire(){try{wx.vibrateShort&&wx.vibrateShort({type:'light'})}catch(err){}},
   tabTap(e){
     const mode=e.currentTarget.dataset.mode;
     if(mode===this.data.mode&&!this.data.routeSide)return;
