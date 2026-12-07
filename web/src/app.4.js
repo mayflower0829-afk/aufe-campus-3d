@@ -65,8 +65,8 @@ function topView(animate) {
   if (!c) return;
   const vFov = deg(camera.fov);
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
-  const fitW = (c.size[0] * 0.52) / Math.tan(hFov / 2);
-  const fitD = (c.size[1] * 0.52) / Math.tan(vFov / 2);
+  const fitW = (c.size[0] * 0.68) / Math.tan(hFov / 2);
+  const fitD = (c.size[1] * 0.68) / Math.tan(vFov / 2);
   const dist = clamp(Math.max(fitW, fitD), 160, 3400);
   const pos = new THREE.Vector3(0.01, dist, 0.02);
   const target = new THREE.Vector3(0, 0, 0);
@@ -228,6 +228,7 @@ function placeMatches(query) {
 
 function setDrawerOpen(open) {
   ui.drawer.classList.toggle('open', open);
+  if (document.body) document.body.classList.toggle('drawer-open', open);
   ui.drawer.inert = !open;
   ui.drawer.setAttribute('aria-hidden', String(!open));
   ui.btnList.setAttribute('aria-expanded', String(open && ui.routeForm.hidden));

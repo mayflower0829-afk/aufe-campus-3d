@@ -99,6 +99,9 @@ svg{display:block;width:20px;height:20px}
 /* 信息卡展开时工具条左移避让，避免俯视/巡览/夜景被盖住 */
 @media (min-width:861px){body.info-open .toolbar{right:360px}}
 @media (max-width:860px),(max-height:520px) and (orientation:landscape){body.info-open .toolbar{right:auto}}
+/* 抽屉展开时淡出被抽屉盖住的顶栏左侧，避免露出半个校区标签 */
+@media (min-width:861px){body.drawer-open .brand,body.drawer-open .campus-tabs{opacity:0;pointer-events:none}}
+.brand,.campus-tabs{transition:opacity .25s ease}
 
 /* ===== 指北针 ===== */
 .compass{
