@@ -21,7 +21,7 @@ function gesture(touches,rect){
   return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y),angle:Math.atan2(b.y-a.y,b.x-a.x),count:2};
 }
 Page({
-  data:{campus:'west',mode:'map',status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
+  data:{campus:'west',mode:'map',sheetHint:'',dragging:false,dragY:0,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
   onLoad(){this.prepare('west');},
   onReady(){
     this.createSelectorQuery().select('#campus').fields({node:true,size:true,rect:true}).exec(rows=>{
@@ -60,7 +60,9 @@ Page({
   prepare(id){
     this.items=places(id);this.route=null;this.legs=[];this.pinOptions=[];
     this.searchList=null;this.endpointList=null;
-    this.setData({campus:id,options:['请选择地点',...this.items.map(b=>b.name+' · '+b.id)],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',query:'',results:[],searchTotal:0,routeTotal:0,pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false});
+    this.setData({campus:id,options:['请选择地点',...this.items.map(b=>b.name+' · '+b.id)],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',query:'',results:[],searchTotal:0,routeTotal:0,pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},()=>{
+      this.setData({sheetHint:this.hintText()});
+    });
   },
   switchTo(id){
     if(this.data.campus===id)return;
@@ -79,11 +81,47 @@ Page({
     return this.data.listAnchor==='finder-top-a'?'finder-top-b':'finder-top-a';
   },
   tab(mode,after){
-    const updates={mode,routeSide:'',routeQuery:'',routeMatches:[]};
+    const updates={mode,routeSide:'',routeQuery:'',routeMatches:[],dragY:0,dragging:false};
     if(mode==='search'){
       Object.assign(updates,this.searchData(this.data.query),{listAnchor:this.nextListAnchor()});
     }
+    if(mode!=='map')this.lastMode=mode;
+    updates.sheetHint=this.data.pickSide?this.data.hint||'点选地图上的道路或楼栋':this.hintText();
     this.setData(updates,()=>this.resizeMap(after));
+  },
+  hintText(){
+    const name=this.data.campus==='east'?'东校区':'西校区';
+    return name+' · '+(this.items?this.items.length:0)+' 处地点 · 点楼看介绍';
+  },
+  collapsed(){return this.data.mode==='map'&&!this.data.pickSide&&!this.data.selected;},
+  openSearch(){this.tab('search');},
+  openRoute(){this.tab('route');},
+  sheetToggle(){this.tab(this.collapsed()?(this.lastMode||'search'):'map');},
+  sheetStart(e){
+    const t=e.touches&&e.touches[0];
+    if(!t)return;
+    this.sheetY=t.clientY;this.sheetDrag=0;
+    this.setData({dragging:true});
+  },
+  sheetMove(e){
+    if(this.sheetY==null)return;
+    const t=e.touches&&e.touches[0];
+    if(!t)return;
+    const dy=t.clientY-this.sheetY;
+    // 跟手但不越界：收起只能上拉，展开只能下拉，最多 120px
+    const clamped=this.collapsed()?Math.max(-120,Math.min(0,dy)):Math.max(0,Math.min(120,dy));
+    if(Math.abs(clamped-this.sheetDrag)<4)return;
+    this.sheetDrag=clamped;
+    this.setData({dragY:clamped});
+  },
+  sheetEnd(){
+    if(this.sheetY==null)return;
+    const dy=this.sheetDrag||0,wasCollapsed=this.collapsed();
+    this.sheetY=null;this.sheetDrag=0;
+    this.setData({dragging:false,dragY:0});
+    if(Math.abs(dy)<8){this.sheetToggle();return;}
+    if(wasCollapsed&&dy<-48)this.tab(this.lastMode||'search');
+    else if(!wasCollapsed&&dy>48)this.tab('map');
   },
   tabTap(e){
     const mode=e.currentTarget.dataset.mode;

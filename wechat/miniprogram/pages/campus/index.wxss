@@ -5,20 +5,32 @@ button::after { border:0; }
 button[disabled] { opacity:.55; }
 .primary,.campuses .active { background:#25408f; color:#fff; }
 .header { flex:none; display:flex; justify-content:center; align-items:center; gap:12rpx; min-height:70rpx; padding:6rpx 24rpx; box-sizing:border-box; background:#fff; }
-.emblem { flex:none; width:53rpx; height:53rpx; }
+.emblem { flex:none; display:flex; align-items:center; justify-content:center; width:53rpx; height:53rpx; border-radius:12rpx; background:#25408f; color:#fff; font-size:20rpx; font-weight:700; }
 .brand-name { font-size:31rpx; line-height:1.25; letter-spacing:1rpx; font-weight:650; color:#25408f; }
-.campuses,.row,.tabs,.endpoints,.picker-row { display:flex; align-items:center; gap:10rpx; }
+.campuses,.row,.endpoints,.picker-row { display:flex; align-items:center; gap:10rpx; }
 .campus-bar { flex:none; padding:0 24rpx 10rpx; background:#fff; }
 .campuses { gap:4rpx; padding:4rpx; border-radius:16rpx; background:#edf1f8; }
-.campuses button,.tabs button { flex:1; }
-.campuses button { min-height:62rpx; padding:8rpx 12rpx; background:transparent; border-radius:12rpx; }
+.campuses button { flex:1; min-height:62rpx; padding:8rpx 12rpx; background:transparent; border-radius:12rpx; }
 .campuses .active { background:#fff; color:#25408f; box-shadow:0 1rpx 5rpx rgba(37,64,143,.13); font-weight:700; }
 .workspace,.map { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; }
 .viewport { flex:1; min-height:0; background:#e6efeb; }
-.dock { flex:none; background:#fff; min-width:0; }
+.dock { flex:none; background:#fff; min-width:0; border-radius:18rpx 18rpx 0 0;
+  box-shadow:0 -2px 12px rgba(23,38,73,.10); transition:transform .22s cubic-bezier(.2,.7,.3,1); }
+.dock.dragging { transition:none; }
+/* 手柄：44px 触控高度，视觉只占 4px 横条 */
+.grip { display:flex; flex-direction:column; align-items:center; gap:6px; padding:8px 0 2px; }
+.grip-bar { width:44px; height:4px; border-radius:2px; background:#d3dae7; }
+.grip-row { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 16px; box-sizing:border-box; }
+.grip-hint { flex:1; min-width:0; font-size:12px; color:#6b7891; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.grip-action { flex:none; font-size:12px; color:#8a97ad; }
+/* 收起态 */
+.peek { display:flex; flex-direction:column; gap:12px; padding:8px 16px 16px; }
+.peek-input { display:flex; align-items:center; height:40px; padding:0 12px; border:1px solid #a8b9dc; border-radius:10px; font-size:14px; color:#8a97ad; background:#fff; }
+.peek-actions { display:flex; gap:12px; }
+.peek-actions button { flex:1; min-height:44px; }
 /* 固定高度：切「校园/找地点/步行路线」时面板高度不变，画布尺寸就不会跳，避免闪一下 */
 .panel-scroll { box-sizing:border-box; height:clamp(150px,29vh,218px); }
-.finder { display:flex; flex-direction:column; box-sizing:border-box; height:clamp(150px,29vh,218px); padding:0 12px; }
+.finder { display:flex; flex-direction:column; box-sizing:border-box; max-height:min(58vh,520px); min-height:0; padding:0 16px 12px; }
 .finder-header { flex:none; padding:5px 0 4px; }
 .finder-heading,.finder-input { display:flex; align-items:center; gap:8px; }
 .finder-heading { justify-content:space-between; }
@@ -38,9 +50,6 @@ canvas { width:100%; height:100%; display:block; }
 .tool-group { display:flex; align-items:center; flex:none; min-width:0; padding:2rpx; background:#edf1f8; border-radius:13rpx; }
 .tool-group button { min-width:44px; min-height:40px; padding:4px 8px; font-size:14px; border-radius:11rpx; background:transparent; }
 .tool-group .scale { font-size:24px; line-height:1; }
-.tabs { flex:none; padding:0 24rpx; gap:0; border-top:1px solid #dce3ef; border-bottom:1px solid #e2e8f2; background:#fff; }
-.tabs button { min-height:44px; padding:8px 6px; font-size:14px; border-radius:0; border-bottom:4rpx solid transparent; background:transparent; color:#52617b; }
-.tabs .on { border-bottom-color:#25408f; color:#25408f; font-weight:700; }
 .panel { flex:none; padding:11rpx 24rpx 13rpx; background:#fff; }
 .panel text { display:block; }
 .heading { margin:4rpx 0 6rpx; font-size:35rpx; font-weight:700; }
@@ -76,8 +85,7 @@ canvas { width:100%; height:100%; display:block; }
 
 @media (max-width:355px) {
   .gesture-note { max-width:112px; font-size:11px; }
-  .tabs,.panel,.campus-bar { padding-left:10px; padding-right:10px; }
-}
+  }
 @media (orientation:landscape) and (min-width:540px) {
   .header { min-height:34px; padding:2px 12px; }
   .emblem { width:23px; height:23px; }
@@ -92,7 +100,6 @@ canvas { width:100%; height:100%; display:block; }
   .panel .meta,.panel .tip,.panel .desc { font-size:12px; }
   .panel .heading,.panel .direction { font-size:15px; }
   .panel .tag { font-size:11px; }
-  .tabs { padding:0 4px; }
-  .map-toolbar { padding:2px 8px; }
+    .map-toolbar { padding:2px 8px; }
   .tool-group button { min-height:36px; }
 }

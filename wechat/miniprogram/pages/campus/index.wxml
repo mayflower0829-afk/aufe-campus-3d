@@ -21,7 +21,14 @@
         </view>
       </view>
     </view>
-    <view class="dock {{mode==='map'&&!pickSide&&!selected?'dock-idle':''}}">
+    <view class="dock {{mode==='map'&&!pickSide&&!selected?'dock-idle':''}} {{dragging?'dragging':''}}" style="transform:translateY({{dragY}}px)">
+      <view class="grip" bindtouchstart="sheetStart" catchtouchmove="sheetMove" bindtouchend="sheetEnd" bindtap="sheetToggle">
+        <view class="grip-bar"></view>
+        <view class="grip-row">
+          <text class="grip-hint">{{sheetHint}}</text>
+          <text class="grip-action">{{mode==='map'&&!pickSide&&!selected?'上拉展开':'下拉收起'}}</text>
+        </view>
+      </view>
   <view wx:if="{{mode==='search'||routeSide}}" id="finder" class="finder">
     <view class="finder-header">
       <view class="finder-heading">
@@ -113,7 +120,13 @@
     </block>
   </view>
     </scroll-view>
-  <view class="tabs"><button class="{{mode==='map'?'on':''}}" data-mode="map" bindtap="tabTap">校园</button><button class="{{mode==='search'?'on':''}}" data-mode="search" bindtap="tabTap">找地点</button><button class="{{mode==='route'?'on':''}}" data-mode="route" bindtap="tabTap">步行路线</button></view>
+  <view class="peek" hidden="{{!(mode==='map'&&!pickSide&&!selected)}}">
+    <view class="peek-input" bindtap="openSearch"><text>搜索楼名、别名或编号</text></view>
+    <view class="peek-actions">
+      <button bindtap="openSearch">找地点</button>
+      <button class="primary" bindtap="openRoute">步行路线</button>
+    </view>
+  </view>
     </view>
   </view>
 </view>
