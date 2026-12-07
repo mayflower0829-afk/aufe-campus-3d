@@ -142,6 +142,7 @@
       <button class="primary" bindtap="openRoute">步行路线</button>
     </view>
     <text wx:if="{{gestureTip}}" class="peek-tip">{{gestureTip}}</text>
+    <text class="peek-note">示意模型 · 距离为估算值，仅供校园内参考</text>
   </view>
     </view>
   </view>
