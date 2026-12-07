@@ -71,6 +71,7 @@ Page({
   },
   loadCampus(id){
     this.setData({status:'正在绘制校园…'});
+    if(this.view)this.view.onProgress=p=>{if(!this.closed)this.setData({status:'正在绘制校园 '+Math.round(p*100)+'%'});};
     this.view.load(id,()=>this.setData({status:''},()=>this.resizeMap()),err=>this.sceneError(err));
   },
   sceneError(err){console.error(err);if(this.view){this.view.dispose();this.view=null;}this.setData({status:'3D 画布暂不可用，可继续搜索和查看步行步骤'});},
@@ -343,6 +344,7 @@ Page({
   resetTwist(){this.twistTravel=0;this.rotatingGesture=false;},
   start(e){
     if(!this.view||!e.touches.length)return;
+    if(this.flingTimer){clearTimeout(this.flingTimer);this.flingTimer=null;}
     const next=gesture(e.touches,this.canvasRect);
     if(next.count===1&&!this.prev){this.down=next;this.drag=false;}
     else this.drag=true;
@@ -377,6 +379,10 @@ Page({
       }
     }
     this.view.transform(prev,next,ratio,twist,pitch);
+    const now=Date.now();
+    const dt=Math.max(8,now-(this.mvT||now-16));
+    this.vel={x:(next.x-prev.x)/dt,y:(next.y-prev.y)/dt};
+    this.mvT=now;this.lastPt=next;
     this.prev=next;
   },
   finish(e){
@@ -396,7 +402,25 @@ Page({
         else if(!id&&this.data.mode==='map')this.closeCard();
       }
     }
+    if(this.drag)this.fling();
     this.prev=null;
+  },
+  // 松手后的惯性：按最后速度继续滑，指数衰减，撞到边界由 limitCamera 兜住
+  fling(){
+    const v=this.vel;
+    if(!v||Math.hypot(v.x,v.y)<0.32||!this.lastPt)return;
+    if(this.flingTimer)clearTimeout(this.flingTimer);
+    let x=v.x,y=v.y,pt=this.lastPt;
+    const step=()=>{
+      x*=.92;y*=.92;
+      if(Math.hypot(x,y)<.05){this.flingTimer=null;return;}
+      const nx=pt.x+x*16,ny=pt.y+y*16;
+      if(!this.view){this.flingTimer=null;return;}
+      this.view.transform(pt,{x:nx,y:ny},1,0);
+      pt={x:nx,y:ny};
+      this.flingTimer=setTimeout(step,16);
+    };
+    this.flingTimer=setTimeout(step,16);
   },
   cancel(){this.prev=null;this.drag=true;}
 });

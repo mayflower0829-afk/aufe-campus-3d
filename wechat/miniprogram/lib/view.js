@@ -97,7 +97,8 @@ class CampusView{
     this.model=buildScene(this.campus,this.renderer,this.scene,this.camera);
     this.loading=true;
     const model=this.model;
-    let lastPreview=0;
+    let lastPreview=0,step=0;
+    const total=places.length+6;
     const batch=()=>{
       if(this.model!==model)return;
       try{
@@ -105,7 +106,10 @@ class CampusView{
         let done=false;
         do {
           done=model.build.next().done;
+          step++;
         } while(!done&&Date.now()<until);
+        // 建园进度回报给页面，避免长时间只显示"正在绘制"
+        if(this.onProgress&&(step%5===0||done))this.onProgress(Math.min(.99,step/total));
         if(done){
           this.loading=false;
           if(this.pendingFocus){const b=this.pendingFocus;this.pendingFocus=null;this.focus(b);}
