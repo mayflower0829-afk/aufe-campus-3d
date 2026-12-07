@@ -18,7 +18,7 @@ const CAT_COLORS = {
   '食堂': '#d08a4b', '宿舍': '#a8775c', '校门': '#8a3f34', '广场': '#9b9486', '雕塑': '#8a6a45', '公园': '#7f9a5f', '停车场': '#6f7477', '湖': '#4d8fa8',
   '礼堂': '#9c6b4a', '其他': '#7c8a8f'
 };
-const FLAT_TYPES = { '田径场': 1, '足球场': 1, '草坪': 1, '篮球场': 1, '排球场': 1, '网球场': 1, '广场': 1, '公园': 1, '停车场': 1, '湖': 1 };
+const FLAT_TYPES = { '田径场': 1, '足球场': 1, '篮球场': 1, '排球场': 1, '网球场': 1, '广场': 1, '公园': 1, '停车场': 1, '湖': 1 };
 const FLAT_MAJOR = { '教学楼': 1, '图书馆': 1, '行政楼': 1, '体育馆': 1, '食堂': 1, '宿舍': 1, '礼堂': 1 };
 
 function mulberry32(seed) {
@@ -58,57 +58,6 @@ function grassTexture(base) {
   for (let i = 0; i < 90; i++) {
     x.fillStyle = 'rgba(88,122,60,.10)';
     x.beginPath(); x.ellipse(rnd() * 512, rnd() * 512, 20 + rnd() * 60, 14 + rnd() * 40, rnd() * 3, 0, 7); x.fill();
-  }
-  const t = canvasTexture(c, [1, 1]);
-  texCache.set(key, t);
-  return t;
-}
-
-/* 修剪过的开阔草坪：只有割草条纹和杂草斑，不带任何场地白线 */
-function lawnTexture(base) {
-  const key = 'lawn|' + base;
-  if (texCache.has(key)) return texCache.get(key);
-  const c = makeCanvas(512, 512), x = c.getContext('2d');
-  const green = base || '#74a052';
-  x.fillStyle = green; x.fillRect(0, 0, 512, 512);
-  const rnd = mulberry32(23);
-  // 割草条纹
-  for (let i = 0; i < 8; i++) {
-    x.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,.06)' : 'rgba(20,48,20,.06)';
-    x.fillRect(i * 64, 0, 64, 512);
-  }
-  for (let i = 0; i < 2600; i++) {
-    const px = rnd() * 512, py = rnd() * 512, s = 1 + rnd() * 2.6, v = rnd();
-    x.fillStyle = v < 0.42 ? 'rgba(44,76,34,.18)' : (v < 0.78 ? 'rgba(146,186,104,.18)' : 'rgba(206,220,148,.10)');
-    x.fillRect(px, py, s, s);
-  }
-  for (let i = 0; i < 26; i++) {
-    x.fillStyle = 'rgba(86,120,58,.09)';
-    x.beginPath(); x.ellipse(rnd() * 512, rnd() * 512, 26 + rnd() * 70, 20 + rnd() * 50, rnd() * 3, 0, 7); x.fill();
-  }
-  const t = canvasTexture(c, [1, 1]);
-  texCache.set(key, t);
-  return t;
-}
-
-/* 校园外圈的远景地景：由校园色向外淡出到天色，避免轮廓外一片空白 */
-function surroundTexture(base) {
-  const key = 'surround|' + base;
-  if (texCache.has(key)) return texCache.get(key);
-  const c = makeCanvas(512, 512), x = c.getContext('2d');
-  const grad = x.createRadialGradient(256, 256, 30, 256, 256, 258);
-  grad.addColorStop(0, base || '#71984f');
-  grad.addColorStop(0.28, '#93a880');
-  grad.addColorStop(0.55, '#c3cdb8');
-  grad.addColorStop(0.8, '#dfe7dc');
-  grad.addColorStop(1, '#e9f3f2');
-  x.fillStyle = grad; x.fillRect(0, 0, 512, 512);
-  const rnd = mulberry32(41);
-  // 田块与树丛的极低对比噪点，远处看是地貌，不是纯色
-  for (let i = 0; i < 420; i++) {
-    const px = rnd() * 512, py = rnd() * 512, r = 8 + rnd() * 26;
-    x.fillStyle = rnd() < 0.5 ? 'rgba(96,124,74,.10)' : 'rgba(210,220,196,.12)';
-    x.beginPath(); x.ellipse(px, py, r, r * (0.4 + rnd() * 0.7), rnd() * 3, 0, 7); x.fill();
   }
   const t = canvasTexture(c, [1, 1]);
   texCache.set(key, t);
@@ -293,13 +242,6 @@ function waterTexture() {
   return canvasTexture(c, [1, 1]);
 }
 
-/* 向上取到 2 的幂：WebGL1（微信小程序）对非 2 次幂贴图不做 mipmap，远景楼体会糊。 */
-function potSize(v) {
-  let p = 64;
-  while (p < v) p *= 2;
-  return p;
-}
-
 /* 立面纹理：墙面 + 窗户 + 夜景自发光窗户 */
 const facadeCache = new Map();
 function facade(wm, hm, floors, color, accent, style) {
@@ -309,13 +251,7 @@ function facade(wm, hm, floors, color, accent, style) {
   const rf = clamp(floors || Math.max(1, Math.round(hm / 3.6)), 1, 20);
   const key = rw + '|' + rh + '|' + rf + '|' + color + '|' + accent + '|' + style;
   if (facadeCache.has(key)) return facadeCache.get(key);
-  // 立面贴图按楼体实际尺寸给足像素：固定 256×256 铺满整面时，几十米长的大楼近景会糊成色块。
-  // 立面贴图按楼体尺寸给足像素，并吸附到 2 的幂：微信小程序的 WebGL1 只有 2 次幂贴图才能生成 mipmap，
-  // 非 2 次幂会退回线性过滤，远景楼体会糊成一片。
-  const perM = 6;
-  const W = potSize(clamp(Math.round(wm * perM), 256, 512));
-  const H = potSize(clamp(Math.max(Math.round(hm * perM), Math.round(rf) * 20), 128, 256));
-  const S = H / 256;
+  const W = 256, H = 256;
   const c = makeCanvas(W, H), x = c.getContext('2d');
   x.fillStyle = color; x.fillRect(0, 0, W, H);
   const grad = x.createLinearGradient(0, 0, 0, H);
@@ -323,9 +259,9 @@ function facade(wm, hm, floors, color, accent, style) {
   grad.addColorStop(0.6, 'rgba(255,255,255,0)');
   grad.addColorStop(1, 'rgba(0,0,0,.12)');
   x.fillStyle = grad; x.fillRect(0, 0, W, H);
-  x.fillStyle = accent; x.fillRect(0, 0, W, 7 * S);
-  x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(0, 7 * S, W, 3 * S);
-  x.fillStyle = accent; x.globalAlpha = 0.85; x.fillRect(0, H - 11 * S, W, 11 * S); x.globalAlpha = 1;
+  x.fillStyle = accent; x.fillRect(0, 0, W, 7);
+  x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(0, 7, W, 3);
+  x.fillStyle = accent; x.globalAlpha = 0.85; x.fillRect(0, H - 11, W, 11); x.globalAlpha = 1;
   const rnd = mulberry32(rw * 131 + rh * 17 + rf * 7 + style.length * 13);
   const cols = Math.max(2, Math.round(wm / 4.2));
   const rows = Math.max(1, Math.round(rf));
@@ -482,30 +418,29 @@ function facade(wm, hm, floors, color, accent, style) {
 
 /* 文字标签贴图 */
 function labelTexture(text, cat, accent) {
-  // 楼名贴图给足像素：世界高度固定 5 米，画布越大屏幕上越锐利，放大看楼名也不发虚。
-  const pad = 40, fs = 68, subFs = 32, H = 176;
+  const pad = 26, fs = 46, subFs = 22;
   const c = makeCanvas(64, 64), m = c.getContext('2d');
   m.font = '700 ' + fs + 'px "PingFang SC","Microsoft YaHei",sans-serif';
   const tw = m.measureText(text).width;
-  const W = Math.ceil(tw + pad * 2 + 42);
+  const W = Math.ceil(tw + pad * 2 + 28), H = 118;
   c.width = W; c.height = H;
   const x = c.getContext('2d');
   x.clearRect(0, 0, W, H);
-  x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 15; x.shadowOffsetY = 5;
+  x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 10; x.shadowOffsetY = 3;
   x.fillStyle = 'rgba(252,249,242,.95)';
-  roundRect(x, 6, 6, W - 12, H - 15, 38); x.fill();
+  roundRect(x, 4, 4, W - 8, H - 10, 26); x.fill();
   x.shadowColor = 'transparent';
-  x.strokeStyle = 'rgba(20,35,42,.16)'; x.lineWidth = 3;
-  roundRect(x, 6, 6, W - 12, H - 15, 38); x.stroke();
+  x.strokeStyle = 'rgba(20,35,42,.16)'; x.lineWidth = 2;
+  roundRect(x, 4, 4, W - 8, H - 10, 26); x.stroke();
   x.fillStyle = accent || '#b6503c';
-  x.beginPath(); x.arc(44, H / 2 - 4, 12, 0, Math.PI * 2); x.fill();
+  x.beginPath(); x.arc(30, H / 2 - 2, 8, 0, Math.PI * 2); x.fill();
   x.fillStyle = '#16262d';
   x.font = '700 ' + fs + 'px "PingFang SC","Microsoft YaHei",sans-serif';
   x.textBaseline = 'middle';
-  x.fillText(text, 70, H / 2 - 7);
+  x.fillText(text, 48, H / 2 - 4);
   x.fillStyle = 'rgba(22,38,45,.5)';
   x.font = '500 ' + subFs + 'px "PingFang SC","Microsoft YaHei",sans-serif';
-  x.fillText(cat || '', 71, H / 2 + 50);
+  x.fillText(cat || '', 49, H / 2 + 34);
   const t = canvasTexture(c,null);
   t.encoding = THREE.sRGBEncoding;
   t.generateMipmaps = false;
@@ -1475,15 +1410,6 @@ function addFlat(b, parent) {
   if (b.detail?.courts) { tex = markedCourtsTexture(b.detail.courts, w, d); y = 0.063; }
   else if (cat === '田径场') { tex = trackTexture(); y = 0.05; }
   else if (cat === '足球场') { tex = pitchTexture(); y = 0.05; }
-  else if (cat === '草坪') {
-    // 纯草坪：割草条纹平铺，不放任何场地划线与球门。
-    const base = lawnTexture();
-    tex = base.clone();
-    tex.needsUpdate = true;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(Math.max(1, w / 16), Math.max(1, d / 16));
-    y = 0.038;
-  }
   else if (cat === '篮球场') { tex = courtTexture('basketball'); y = 0.05; }
   else if (cat === '排球场') { tex = courtTexture('volleyball'); y = 0.05; }
   else if (cat === '网球场') { tex = courtTexture('tennis'); y = 0.05; }
@@ -2089,16 +2015,6 @@ function addBaseGround() {
 }
 
 function addGround(campus, group) {
-  // 校园外圈先铺一层远景地景，避免校区轮廓外大片空白；范围给足，边缘落到天景色上不显边。
-  const span = Math.max(campus.size[0], campus.size[1]) * 9;
-  const skirt = new THREE.Mesh(
-    new THREE.PlaneGeometry(span, span),
-    new THREE.MeshLambertMaterial({ map: surroundTexture(campus.ground || '#71984f') })
-  );
-  skirt.rotation.x = -Math.PI / 2;
-  skirt.position.y = 0.004;
-  group.add(skirt);
-
   const tex = grassTexture(campus.ground || '#71984f').clone();
   tex.needsUpdate = true;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -2946,64 +2862,41 @@ function addFlag(campus, group) {
 }
 
 /* ===== [S5] 标签缩放、远近分级与可见性 ===== */
-function labelRank(b, sel) {
-  // 冲突时留谁：选中 > 主要地标 > 宿舍 > 其他
-  if (sel && sel.id === b.id) return 0;
-  if (['图书馆', '教学楼', '校门', '食堂', '体育馆', '礼堂', '操场', '田径场', '湖', '广场'].includes(b.cat)) return 1;
-  if (b.cat === '宿舍') return 2;
-  return 3;
-}
-
-function updateLabels(textureBudget, viewW, viewH) {
+function updateLabels(textureBudget) {
   const labels = state.groups[state.campusId]?.userData.labels;
   if (!labels) return false;
   const cp = camera.position;
   const pixel = new THREE.Vector3();
-  const W = viewW || 390, H = viewH || 700;
-  const tanHalf = Math.tan((camera.fov || 44) * Math.PI / 360) || 0.4;
-  const sel = state.selected;
-  const cand = [];
   let more = false;
-  // 第一轮：按距离/视锥筛出候选，并算优先级
   for (const it of labels) {
-    const sp = it.sprite, b = it.b;
+    const sp = it.sprite;
+    const b = it.b;
     const d = cp.distanceTo(sp.position);
+    // 远近分级：远景只保留主要建筑名称，避免标签拥挤
     let show = state.labelsOn;
     if (b.cat === '宿舍' || b.cat === '其他') show = show && d < 380;
     else if (b.cat === '校门') show = show && d < 1000;
+    const sel = state.selected;
     if (d < 62 && (!sel || sel.id !== b.id)) show = false;
     pixel.copy(sp.position).project(camera);
     show = show && pixel.z < 1 && pixel.z > -1 && Math.abs(pixel.x) < 1.16 && Math.abs(pixel.y) < 1.16;
-    if (!show) { sp.visible = false; sp.userData.pick = null; continue; }
-    cand.push({ it, sp, b, d, nx: pixel.x, ny: pixel.y, rank: labelRank(b, sel) });
-  }
-  // 重要的先占位，后面的撞上就让路
-  cand.sort((a, b) => a.rank - b.rank || a.d - b.d);
-  const placed = [];
-  for (const c of cand) {
-    const { sp, it, b, d } = c;
-    const k = clamp(d / 170, 0.82, 2.25);
-    const img = sp.material.map && sp.material.map.image;
-    const aspect = img ? img.width / img.height : 2.6;
-    const h = it.baseScale * k;
-    // 屏幕像素尺寸：透视投影下 scale/(2 d tan(fov/2)) 即屏高占比
-    const pxH = (h / (2 * d * tanHalf)) * H;
-    const pxW = Math.max(pxH * aspect, 24);
-    const cx = (c.nx * 0.5 + 0.5) * W, cy = (0.5 - c.ny * 0.5) * H;
-    const rect = { l: cx - pxW / 2 - 3, r: cx + pxW / 2 + 3, t: cy - pxH / 2 - 2, m: cy + pxH / 2 + 2, rank: c.rank };
-    const hit = placed.find(p => rect.l < p.r && rect.r > p.l && rect.t < p.m && rect.m > p.t);
-    if (hit && hit.rank <= c.rank) { sp.visible = false; sp.userData.pick = null; continue; }
-    if (!sp.material.map) {
-      if (textureBudget <= 0) { more = true; sp.visible = false; continue; }
+    if (show && !sp.material.map) {
+      if (textureBudget <= 0) {
+        more = true;
+        sp.visible = false;
+        continue;
+      }
       textureBudget--;
       sp.material.map = labelTexture(b.name, b.cat, b.accent).texture;
       sp.material.needsUpdate = true;
     }
-    sp.visible = true;
+    sp.visible = show;
+    if (!show) continue;
+    const k = clamp(d / 170, 0.82, 2.25);
+    const img = sp.material.map && sp.material.map.image;
+    const aspect = img ? img.width / img.height : 2.6;
+    const h = it.baseScale * k;
     if (Math.abs(h - sp.scale.y) > 0.015) sp.scale.set(h * aspect, h, 1);
-    // 记录屏幕矩形：点名字也算点到这栋楼，手指不用抠到楼体边缘
-    sp.userData.pick = rect;
-    placed.push(rect);
   }
   return more;
 }
