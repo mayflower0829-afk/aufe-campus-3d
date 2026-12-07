@@ -33,8 +33,20 @@ function gesture(touches,rect){
   return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y),angle:Math.atan2(b.y-a.y,b.x-a.x),count:2};
 }
 Page({
-  data:{campus:'west',mode:'map',sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,autoHeight:false,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
-  onLoad(){this.prepare('west');},
+  data:{campus:'west',mode:'map',sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,autoHeight:false,gestureTip:"",status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
+  onLoad(){this.prepare('west');this.showGestureTip();},
+  // 首次使用给一次手势提示，之后不再打扰
+  showGestureTip(){
+    try{
+      if(wx.getStorageSync('campus3d.seenTip'))return;
+      this.setData({gestureTip:'单指拖动 · 双指缩放或转动 · 双指上下拖动改视角'});
+    }catch(err){}
+  },
+  dismissGestureTip(){
+    if(!this.data.gestureTip)return;
+    this.setData({gestureTip:""});
+    try{wx.setStorageSync('campus3d.seenTip',1);}catch(err){}
+  },
   onReady(){
     this.createSelectorQuery().select('#campus').fields({node:true,size:true,rect:true}).exec(rows=>{
       if(this.closed)return;
@@ -344,6 +356,7 @@ Page({
   resetTwist(){this.twistTravel=0;this.rotatingGesture=false;},
   start(e){
     if(!this.view||!e.touches.length)return;
+    this.dismissGestureTip();
     if(this.flingTimer){clearTimeout(this.flingTimer);this.flingTimer=null;}
     const next=gesture(e.touches,this.canvasRect);
     if(next.count===1&&!this.prev){this.down=next;this.drag=false;}

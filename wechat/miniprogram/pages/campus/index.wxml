@@ -141,6 +141,7 @@
       <button bindtap="openSearch">找地点</button>
       <button class="primary" bindtap="openRoute">步行路线</button>
     </view>
+    <text wx:if="{{gestureTip}}" class="peek-tip">{{gestureTip}}</text>
   </view>
     </view>
   </view>
