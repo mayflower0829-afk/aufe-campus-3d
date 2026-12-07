@@ -139,8 +139,8 @@ class CampusView{
     const [w,h]=this.campus.size;
     this.target.x=clamp(this.target.x,-w*.55,w*.55);
     this.target.z=clamp(this.target.z,-h*.55,h*.55);
-    const minDistance=Math.max(35,(this.safeEyeHeight-this.target.y)/Math.cos(this.pitch));
-    const maxDistance=Math.min(4100,Math.max(w,h)*2.4/Math.min(1,this.camera.aspect));
+    const minDistance=Math.max(28,(this.safeEyeHeight-this.target.y)/Math.cos(this.pitch));
+    const maxDistance=Math.min(4800,Math.max(w,h)*3.0/Math.min(1,this.camera.aspect));
     this.distance=clamp(this.distance,minDistance,maxDistance);
   }
   positionCamera(){
@@ -189,7 +189,8 @@ class CampusView{
       if(this.model)this.draw();
     });
   }
-  transform(from,to,ratio=1,twist=0){
+  // dPitch: 双指上下拖动调整俯仰，实现真正的多方位 3D 视角
+  transform(from,to,ratio=1,twist=0,dPitch=0){
     if(!this.model||!Number.isFinite(ratio)||ratio<=0||!Number.isFinite(twist))return;
     const anchor=this.groundAt(from.x,from.y);
     this.framing=null;
@@ -197,6 +198,7 @@ class CampusView{
     this.distance/=ratio;
     // 手势角度从屏幕右方起算，顺时针为正。地面也应沿同一方向转动。
     this.angle+=twist;
+    if(dPitch)this.pitch=clamp(this.pitch+dPitch,.06,1.15);
     this.limitCamera();this.positionCamera();
     const underFinger=anchor&&this.groundAt(to.x,to.y);
     if(underFinger){

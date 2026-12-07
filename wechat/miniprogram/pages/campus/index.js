@@ -358,7 +358,11 @@ Page({
       if(Math.hypot(next.x-this.down.x,next.y-this.down.y)<5)return;
       this.drag=true;
     }
-    let ratio=1,twist=0;
+    let ratio=1,twist=0,pitch=0;
+    if(next.count===2){
+      // 双指上下移动改俯仰：上推贴地看立面，下拉回到俯视
+      pitch=-(next.y-prev.y)*0.0032;
+    }
     if(next.count===2&&next.span>12&&prev.span>12){
       ratio=Math.max(.72,Math.min(1.38,next.span/prev.span));
       const delta=next.angle-prev.angle;
@@ -372,7 +376,7 @@ Page({
         }
       }
     }
-    this.view.transform(prev,next,ratio,twist);
+    this.view.transform(prev,next,ratio,twist,pitch);
     this.prev=next;
   },
   finish(e){
@@ -383,6 +387,11 @@ Page({
       if(this.data.pickSide)this.pickRoute(x,y);
       else{
         const id=this.view.pick(x,y);
+        const now=Date.now();
+        // 空白处双击回到全景，给"转晕了"一个出口
+        const dbl=id==null&&this.lastTapAt&&now-this.lastTapAt<280&&Math.hypot(x-this.lastTapX,y-this.lastTapY)<28;
+        if(dbl){this.lastTapAt=0;this.home();return;}
+        this.lastTapAt=now;this.lastTapX=x;this.lastTapY=y;
         if(id&&id!==this.data.selected?.id)this.select(id,false);
         else if(!id&&this.data.mode==='map')this.closeCard();
       }
