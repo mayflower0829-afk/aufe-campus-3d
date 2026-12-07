@@ -26,11 +26,12 @@ class CampusView{
       addEventListener(){},removeEventListener(){}
     };
     this.renderer=new THREE.WebGLRenderer({canvas:surface,context});
-    // 像素比压到 1.15 会让楼体、贴地和楼名整体发糊；按设备像素比出图（上限 2）保清晰度。
-    this.renderer.setPixelRatio(Math.min(dpr||1,2));
+    // 像素比按设备给（上限 2），帧耗时超预算时逐档退，兼顾清晰度和流畅度。
+    this.maxDpr=Math.min(dpr||1,2);this.dpr=this.maxDpr;
+    this.renderer.setPixelRatio(this.dpr);
     this.renderer.outputEncoding=THREE.sRGBEncoding;
     this.camera=new THREE.PerspectiveCamera(44,1,3,4400);
-    this.scene=new THREE.Scene();this.scene.background=new THREE.Color('#e6efeb');
+    this.scene=new THREE.Scene();this.scene.background=new THREE.Color('#e9f3f2');
     this.scene.add(new THREE.HemisphereLight(0xfff9ef,0x84947a,.92));
     const sun=new THREE.DirectionalLight(0xffefce,1.05);sun.position.set(-230,440,180);this.scene.add(sun);
     this.target=new THREE.Vector3();this.ray=new THREE.Raycaster();
@@ -42,14 +43,17 @@ class CampusView{
   resize(w,h,fullHeight=h){
     if(!(w>0&&h>0))return;
     w=Math.round(w);h=Math.round(h);fullHeight=Math.max(h,Math.round(fullHeight));
-    const baseChanged=this.width!==w||Math.abs((this.fullHeight??0)-fullHeight)>1;
+    const widthChanged=this.width!==w;
+    // 容差吸收面板测量抖动：只有宽度变化或整幅高度明显变化才重建缓冲区，否则一改布局就整屏闪一下。
+    const baseChanged=widthChanged||Math.abs((this.fullHeight??0)-fullHeight)>6;
     if(!baseChanged&&this.height===h)return;
     this.width=w;this.height=h;this.fullHeight=fullHeight;
     if(baseChanged)this.cropTop=0;
     this.updateProjection();
     // 面板开合只改投影裁切。缓冲区只在旋转屏幕等基准尺寸变化时重建。
     if(baseChanged)this.renderer.setSize(w,fullHeight,false);
-    if(baseChanged&&this.framing){this.centerProjection();this.fit();}
+    // 重新取景只在宽度（横竖屏）变化时做；面板开合不重设机位，否则画面会跳一下。
+    if(widthChanged&&this.framing){this.centerProjection();this.fit();}
     if(this.model)this.draw();
   }
   updateProjection(){
@@ -136,13 +140,28 @@ class CampusView{
   draw(){
     this.limitCamera();this.positionCamera();
     const remaining=this.model.updateLabels(!this.loading&&Date.now()>=(this.gestureUntil||0)?3:0);
+    const t0=Date.now();
     this.renderer.render(this.scene,this.camera);
+    this.adapt(Date.now()-t0);
     if(remaining&&!this.loading&&this.labelTimer==null){
       this.labelTimer=setTimeout(()=>{
         this.labelTimer=null;
         if(this.model)this.queueDraw();
       },Math.max(48,(this.gestureUntil||0)-Date.now()));
     }
+  }
+  // 帧耗时滑动平均：持续超 24 ms 就降一档像素比，长期富余再升回去。
+  adapt(cost){
+    this.costAvg=this.costAvg==null?cost:this.costAvg*.8+cost*.2;
+    const now=Date.now();
+    if(now-(this.lastAdapt||0)<420)return;
+    if(this.costAvg>24&&this.dpr>1.2){this.lastAdapt=now;this.dpr=Math.max(1.2,this.dpr-.25);this.applyDpr();}
+    else if(this.costAvg<9&&this.dpr<this.maxDpr){this.lastAdapt=now;this.dpr=Math.min(this.maxDpr,this.dpr+.25);this.applyDpr();}
+  }
+  applyDpr(){
+    this.renderer.setPixelRatio(this.dpr);
+    this.renderer.setSize(this.width,this.fullHeight,false);
+    this.renderer.render(this.scene,this.camera);
   }
   queueDraw(){
     if(!this.requestFrame){this.draw();return;}

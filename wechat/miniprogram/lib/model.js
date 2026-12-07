@@ -91,6 +91,30 @@ function lawnTexture(base) {
   return t;
 }
 
+/* 校园外圈的远景地景：由校园色向外淡出到天色，避免轮廓外一片空白 */
+function surroundTexture(base) {
+  const key = 'surround|' + base;
+  if (texCache.has(key)) return texCache.get(key);
+  const c = makeCanvas(512, 512), x = c.getContext('2d');
+  const grad = x.createRadialGradient(256, 256, 30, 256, 256, 258);
+  grad.addColorStop(0, base || '#71984f');
+  grad.addColorStop(0.28, '#93a880');
+  grad.addColorStop(0.55, '#c3cdb8');
+  grad.addColorStop(0.8, '#dfe7dc');
+  grad.addColorStop(1, '#e9f3f2');
+  x.fillStyle = grad; x.fillRect(0, 0, 512, 512);
+  const rnd = mulberry32(41);
+  // 田块与树丛的极低对比噪点，远处看是地貌，不是纯色
+  for (let i = 0; i < 420; i++) {
+    const px = rnd() * 512, py = rnd() * 512, r = 8 + rnd() * 26;
+    x.fillStyle = rnd() < 0.5 ? 'rgba(96,124,74,.10)' : 'rgba(210,220,196,.12)';
+    x.beginPath(); x.ellipse(px, py, r, r * (0.4 + rnd() * 0.7), rnd() * 3, 0, 7); x.fill();
+  }
+  const t = canvasTexture(c, [1, 1]);
+  texCache.set(key, t);
+  return t;
+}
+
 function plazaTexture(color) {
   const c = makeCanvas(256, 256), x = c.getContext('2d');
   x.fillStyle = color || '#cfc9bb'; x.fillRect(0, 0, 256, 256);
@@ -269,6 +293,13 @@ function waterTexture() {
   return canvasTexture(c, [1, 1]);
 }
 
+/* 向上取到 2 的幂：WebGL1（微信小程序）对非 2 次幂贴图不做 mipmap，远景楼体会糊。 */
+function potSize(v) {
+  let p = 64;
+  while (p < v) p *= 2;
+  return p;
+}
+
 /* 立面纹理：墙面 + 窗户 + 夜景自发光窗户 */
 const facadeCache = new Map();
 function facade(wm, hm, floors, color, accent, style) {
@@ -279,9 +310,11 @@ function facade(wm, hm, floors, color, accent, style) {
   const key = rw + '|' + rh + '|' + rf + '|' + color + '|' + accent + '|' + style;
   if (facadeCache.has(key)) return facadeCache.get(key);
   // 立面贴图按楼体实际尺寸给足像素：固定 256×256 铺满整面时，几十米长的大楼近景会糊成色块。
-  const perM = 8;
-  const W = clamp(Math.round(wm * perM), 256, 1024);
-  const H = clamp(Math.max(Math.round(hm * perM), Math.round(rf) * 24), 192, 640);
+  // 立面贴图按楼体尺寸给足像素，并吸附到 2 的幂：微信小程序的 WebGL1 只有 2 次幂贴图才能生成 mipmap，
+  // 非 2 次幂会退回线性过滤，远景楼体会糊成一片。
+  const perM = 6;
+  const W = potSize(clamp(Math.round(wm * perM), 256, 512));
+  const H = potSize(clamp(Math.max(Math.round(hm * perM), Math.round(rf) * 20), 128, 256));
   const S = H / 256;
   const c = makeCanvas(W, H), x = c.getContext('2d');
   x.fillStyle = color; x.fillRect(0, 0, W, H);
@@ -2056,6 +2089,16 @@ function addBaseGround() {
 }
 
 function addGround(campus, group) {
+  // 校园外圈先铺一层远景地景，避免校区轮廓外大片空白；范围给足，边缘落到天景色上不显边。
+  const span = Math.max(campus.size[0], campus.size[1]) * 9;
+  const skirt = new THREE.Mesh(
+    new THREE.PlaneGeometry(span, span),
+    new THREE.MeshLambertMaterial({ map: surroundTexture(campus.ground || '#71984f') })
+  );
+  skirt.rotation.x = -Math.PI / 2;
+  skirt.position.y = 0.004;
+  group.add(skirt);
+
   const tex = grassTexture(campus.ground || '#71984f').clone();
   tex.needsUpdate = true;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -2915,10 +2958,8 @@ function updateLabels(textureBudget) {
     const d = cp.distanceTo(sp.position);
     // 远近分级：远景只保留主要建筑名称，避免标签拥挤
     let show = state.labelsOn;
-    if (b.cat === '宿舍') show = show && d < 420;
+    if (b.cat === '宿舍' || b.cat === '其他') show = show && d < 380;
     else if (b.cat === '校门') show = show && d < 1000;
-    // 后勤类（印刷厂、锅炉房、浴池等）位置偏、体量小，放宽到全景可见，避免「找不到」。
-    if (b.cat === '其他') show = state.labelsOn && d < 700;
     const sel = state.selected;
     if (d < 62 && (!sel || sel.id !== b.id)) show = false;
     pixel.copy(sp.position).project(camera);
