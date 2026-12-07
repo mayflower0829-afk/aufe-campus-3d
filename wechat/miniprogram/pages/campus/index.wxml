@@ -26,7 +26,10 @@
         <view class="grip-bar"></view>
         <view class="grip-row">
           <text class="grip-hint">{{dragHint||sheetHint}}</text>
-          <text class="grip-action">{{mode==='map'&&!pickSide&&!selected?'上拉展开':'下拉收起'}}</text>
+          <view class="grip-btn" catchtap="sheetToggle">
+            <text class="grip-action">{{mode==='map'&&!pickSide&&!selected?'展开':'收起'}}</text>
+            <text class="grip-chev {{mode==='map'&&!pickSide&&!selected?'':'up'}}">︿</text>
+          </view>
         </view>
       </view>
   <view wx:if="{{mode==='search'||routeSide}}" id="finder" class="finder">

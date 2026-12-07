@@ -42,11 +42,17 @@ Page({
     const q=this.createSelectorQuery();
     q.select('#stage').boundingClientRect();
     q.select('.map-toolbar').boundingClientRect();
-    q.exec(([stage,bar])=>{
+    q.select('.grip').boundingClientRect();
+    q.select('.peek').boundingClientRect();
+    q.exec(([stage,bar,grip,peek])=>{
       if(!stage||!stage.height)return;
       this.stageH=Math.round(stage.height);
       this.toolbarH=bar?Math.round(bar.height):48;
-      this.peekH=stage.height>0?Math.min(200,Math.max(150,Math.round(stage.height*0.24))):172;
+      // 收起态高度 = 手柄 + 收起内容实测，比比例估算贴合内容
+      const wi=(wx.getWindowInfo?wx.getWindowInfo():(wx.getSystemInfoSync?wx.getSystemInfoSync():{}))||{};
+      this.safeBottom=wi.safeArea&&wi.windowHeight?Math.max(0,Math.round(wi.windowHeight-wi.safeArea.bottom)):0;
+      if(grip&&peek&&grip.height<120&&peek.height<400)this.peekH=Math.round(grip.height+peek.height+2+this.safeBottom);
+      else if(!this.peekH)this.peekH=Math.min(200,Math.max(150,Math.round(stage.height*0.24)));
       if(this.collapsed()&&!this.dockTimer)this.setData({dockHeight:this.peekH});
       if(this.view)this.resizeMap();
     });
@@ -109,6 +115,8 @@ Page({
   animateDock(target,done){
     clearTimeout(this.dockTimer);
     const from=this.data.dockHeight||this.peekH||120;
+    // 动画期间按 1 倍像素比重建，结束后恢复；低端机也能跟手
+    if(this.view&&this.view.fastMode)this.view.fastMode(true);
     const t0=Date.now(),dur=240;
     const step=()=>{
       const p=Math.min(1,(Date.now()-t0)/dur);
@@ -120,7 +128,10 @@ Page({
           this.view.fitTo(this.stageW,canvasH);
         }
         if(p<1)this.dockTimer=setTimeout(step,16);
-        else if(typeof done==='function')done();
+        else{
+          if(this.view&&this.view.fastMode)this.view.fastMode(false);
+          if(typeof done==='function')done();
+        }
       });
     };
     step();

@@ -15,6 +15,7 @@ button[disabled] { opacity:.55; }
 .workspace,.map { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; }
 .viewport { flex:1; min-height:0; background:#e6efeb; }
 .dock { flex:none; background:#fff; min-width:0; border-radius:18rpx 18rpx 0 0; overflow:hidden;
+  padding-bottom:env(safe-area-inset-bottom);
   box-shadow:0 -2px 12px rgba(23,38,73,.10); }
 .dock.dragging { transition:none; }
 /* 手柄：44px 触控高度，视觉只占 4px 横条 */
@@ -23,6 +24,10 @@ button[disabled] { opacity:.55; }
 .grip-row { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 16px; box-sizing:border-box; }
 .grip-hint { flex:1; min-width:0; font-size:12px; color:#6b7891; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .grip-action { flex:none; font-size:12px; color:#8a97ad; }
+/* 可点的展开/收起按钮：视觉轻，触控仍 >= 40px */
+.grip-btn { flex:none; display:inline-flex; align-items:center; gap:4px; min-height:40px; padding:0 6px; margin:-8px -6px -8px 0; border-radius:10px; }
+.grip-chev { font-size:13px; line-height:1; color:#8a97ad; transition:transform .2s ease-out; }
+.grip-chev.up { transform:rotate(180deg); }
 /* 收起态 */
 .peek { display:flex; flex-direction:column; gap:12px; padding:8px 16px 16px; }
 .peek-input { display:flex; align-items:center; height:40px; padding:0 12px; border:1px solid #a8b9dc; border-radius:10px; font-size:14px; color:#8a97ad; background:#fff; }

@@ -56,6 +56,14 @@ class CampusView{
     if(widthChanged&&this.framing){this.centerProjection();this.fit();}
     if(this.model)this.draw();
   }
+  // 抽屉动画期间降到 1 倍像素比重建，减少每帧分配；结束后恢复设备像素比
+  fastMode(on){
+    const target=on?1:this.dpr;
+    if(this.renderer.getPixelRatio()===target)return;
+    this.renderer.setPixelRatio(target);
+    this.renderer.setSize(this.width,this.fullHeight,false);
+    if(this.model)this.renderer.render(this.scene,this.camera);
+  }
   // 抽屉动画期间用：缓冲区与可见区域严格等比，避免画布被拉伸变形
   fitTo(w,h){
     if(!(w>0&&h>0))return;
