@@ -121,37 +121,19 @@ Page({
     }
     if(mode!=='map')this.lastMode=mode;
     updates.sheetHint=this.data.pickSide?this.data.hint||'点选地图上的道路或楼栋':this.hintText();
-    this.setData(updates,()=>this.animateDock(this.dockTarget(mode),()=>this.resizeMap(after)));
+    this.setData(updates,()=>this.animateDock(this.dockTarget(mode),after));
   },
-  // 缓动拉开/收起：每帧同时调抽屉高度与画布高度，避免画布被拉伸变形
+  // 抽屉切换只重排一次、重绘一次：动画交给内容层（CSS 缓入），画布不再逐帧重建，杜绝闪烁
   animateDock(target,done){
     clearTimeout(this.dockTimer);
-    const from=this.data.dockHeight||this.peekH||120;
-    // 动画期间按 1 倍像素比重建，结束后恢复；低端机也能跟手
-    if(this.view&&this.view.fastMode)this.view.fastMode(true);
-    const t0=Date.now(),dur=240;
-    const step=()=>{
-      const p=Math.min(1,(Date.now()-t0)/dur);
-      const e=1-Math.pow(1-p,3);
-      const h=Math.round(from+(target-from)*e);
-      this.setData({dockHeight:h},()=>{
-        if(this.stageW&&this.view&&this.stageH){
-          const canvasH=Math.max(140,this.stageH-this.toolbarH-h);
-          this.view.fitTo(this.stageW,canvasH);
-        }
-        if(p<1)this.dockTimer=setTimeout(step,16);
-        else{
-          if(this.view){
-            if(this.view.fastMode)this.view.fastMode(false);
-            // 地图变矮后按新画幅重新取景，避免校区被裁掉一截（用户手动缩放/聚焦过则不干预）
-            if(this.view.framing){this.view.centerProjection();this.view.fit();}
-            this.view.draw();
-          }
-          if(typeof done==='function')done();
-        }
-      });
-    };
-    step();
+    this.setData({dockHeight:Math.round(target)},()=>{
+      if(this.view&&this.stageW&&this.stageH){
+        const canvasH=Math.max(140,this.stageH-this.toolbarH-Math.round(target));
+        this.view.fitTo(this.stageW,canvasH);
+        if(this.view.framing){this.view.centerProjection();this.view.fit();this.view.draw();}
+      }
+      if(typeof done==='function')done();
+    });
   },
   dockTarget(mode){
     const collapsed=mode==='map'&&!this.data.pickSide&&!this.data.selected;
@@ -254,12 +236,13 @@ Page({
     const b=byId.get(id);if(!b)return;
     this.switchTo(b.campus);
     const selected={id,name:b.name,desc:b.desc,cat:b.cat};
-    this.setData({selected});
-    this.tab('map',()=>{
-      if(this.data.mode!=='map'||this.data.selected?.id!==id||this.view.campus.id!==b.campus)return;
-      this.view.model.state.selected=b;
-      if(focus)this.view.focus(b);
-      else this.view.queueDraw();
+    this.setData({selected},()=>{
+      this.tab('map',()=>{
+      if(this.data.mode!=='map'||this.data.selected?.id!==id||!this.view||this.view.campus.id!==b.campus)return;
+        this.view.model.state.selected=b;
+        if(focus)this.view.focus(b);
+        else this.view.queueDraw();
+      });
     });
   },
   closeCard(){

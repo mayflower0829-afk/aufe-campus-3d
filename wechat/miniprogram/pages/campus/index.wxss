@@ -13,7 +13,7 @@ button[disabled] { opacity:.55; }
 .campuses button { flex:1; min-height:62rpx; padding:8rpx 12rpx; background:transparent; border-radius:12rpx; }
 .campuses .active { background:#fff; color:#25408f; box-shadow:0 1rpx 5rpx rgba(37,64,143,.13); font-weight:700; }
 .workspace,.map { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; }
-.viewport { flex:1; min-height:0; background:#e6efeb; }
+.viewport { flex:1; min-height:0; background:#e9f3f2; }
 .dock { flex:none; background:#fff; min-width:0; border-radius:20px 20px 0 0; overflow:hidden;
   padding-bottom:env(safe-area-inset-bottom);
   box-shadow:0 0 0 1px rgba(23,38,73,.05), 0 -1px 2px -1px rgba(23,38,73,.08), 0 -6px 18px rgba(23,38,73,.08); }
@@ -117,3 +117,7 @@ canvas { width:100%; height:100%; display:block; }
 .chip.on { background:#25408f; color:#fff; font-weight:600; }
 /* 数字用等宽字形，位置和数量对齐 */
 .finder-title,.progress,.route-top .meta { font-variant-numeric:tabular-nums; }
+
+/* 内容层缓入：切换状态时给"拉开"的感觉，但不牵动画布 */
+@keyframes sheetIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+.peek,.finder,.panel { animation:sheetIn .18s ease-out both; }
