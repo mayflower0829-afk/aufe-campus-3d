@@ -24,14 +24,17 @@ python3 src/build.py
 
 ## 同步小程序
 
-从仓库根目录运行以下命令，把网页工程的数据和模型同步到小程序，再用微信开发者工具编译。
+从仓库根目录同步地图数据，重新打包小程序里提供下载的离线网页。
 
 ```sh
-python3 wechat/tools/sync.py web
+python3 wechat/tools/sync.py web --data-only
+python3 wechat/tools/pack_web.py web/校园3D.html wechat/miniprogram/lib/web-archive.js
 ```
+
+小程序的渲染、交互和路线实现维护在 `wechat/miniprogram/`。
 
 ## 数据与许可
 
 建筑轮廓、景观、部分小路和入口是根据现有参考资料重建的近似位置。路线仅供校内步行参考，现场开放情况以学校为准。
 
-项目原创代码和建模数据采用 [MIT 许可](LICENSE)。Three.js 及 OrbitControls 保留[第三方 MIT 许可](web/vendor/THREE-LICENSE.txt)。公开版小程序使用通用 3D 图标，校徽、地图截图和全景素材均未随仓库分发。
+项目原创代码和建模数据采用 [MIT 许可](LICENSE)。Three.js 及 OrbitControls 保留[第三方 MIT 许可](web/vendor/THREE-LICENSE.txt)。当前公开构建使用通用 3D 图标。

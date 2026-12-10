@@ -1,0 +1,13 @@
+<view class="download-page">
+  <view class="file-card">
+    <view class="file-row">
+      <text class="file-type" aria-hidden="true">ZIP</text>
+      <text class="file-name">{{fileName}}</text>
+    </view>
+    <text class="description">解压后，用浏览器打开「校园3D.html」，即可离线浏览校园地图。</text>
+    <button class="download-action" bindtap="exportWeb" loading="{{busy}}" disabled="{{busy || !canExport}}">
+      {{!canExport ? '导出 ZIP' : !ready ? (busy ? '正在准备 ZIP' : '重新生成 ZIP') : (saveToDisk ? '保存 ZIP' : '发送 ZIP 到微信')}}
+    </button>
+    <text wx:if="{{note}}" class="note" aria-live="polite">{{note}}</text>
+  </view>
+</view>

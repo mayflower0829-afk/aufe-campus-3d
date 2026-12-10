@@ -325,7 +325,7 @@
           "surface": "stone"
         },
         {
-          "name": "印刷厂南侧通道",
+          "name": "梅园北侧通道",
           "width": 3.5,
           "points": [
             [
@@ -1096,7 +1096,7 @@
           ]
         },
         {
-          "name": "印刷厂步道",
+          "name": "梅园北侧步道",
           "width": 2.4,
           "surface": "path",
           "points": [

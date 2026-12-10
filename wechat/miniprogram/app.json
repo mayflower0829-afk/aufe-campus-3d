@@ -1,9 +1,11 @@
 {
   "pages": [
-    "pages/campus/index"
+    "pages/campus/index",
+    "pages/web-download/index",
+    "pages/map-feedback/index"
   ],
   "window": {
-    "navigationBarTitleText": "安财校园导览",
+    "navigationBarTitleText": "泥彩校园地图",
     "navigationBarBackgroundColor": "#25408F",
     "navigationBarTextStyle": "white",
     "backgroundColor": "#f5f7fb"

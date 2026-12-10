@@ -33,8 +33,36 @@ function gesture(touches,rect){
   return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y),angle:Math.atan2(b.y-a.y,b.x-a.x),count:2};
 }
 Page({
-  data:{campus:'west',mode:'map',sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,autoHeight:false,gestureTip:"",recent:[],status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},
-  onLoad(){this.loadRecent();this.prepare('west');this.showGestureTip();},
+  data:{campus:'west',mode:'map',playing:false,night:false,dockMini:false,sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,autoHeight:false,gestureTip:"",recent:[],status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false,finderFocus:false,labelsOn:true,viewOpen:false,viewMode:'home',orbit:0,orbitDir:1,viewPresets:[{k:'home',label:'全景'},{k:'angle',label:'45°'},{k:'top',label:'俯视'},{k:'ground',label:'贴地'}]},
+  onLoad(options){
+    this.loadRecent();
+    // 从分享链接进来：记住目标建筑，等画布建好后自动定位
+    if(options&&options.id)this.pendingShareId=options.id;
+    // 记住上次的校区/夜景/视角/标签状态，下次进入直接恢复，不必每次重头开始
+    let saved={};
+    try{saved=wx.getStorageSync('campusViewState')||{};}catch(e){}
+    this.savedView=saved;
+    const campus=saved.campus==='east'?'east':'west';
+    this.prepare(campus);
+    if(saved.labelsOn===false||saved.night)this.setData({labelsOn:saved.labelsOn!==false,night:!!saved.night});
+    if(saved.viewMode&&saved.viewMode!=='home')this.pendingViewMode=saved.viewMode;
+    // 环游方向是偏好，不随退出丢失（1 = 逆时针，-1 = 顺时针）
+    if(saved.orbitDir===-1)this.setData({orbitDir:-1});
+    this.showGestureTip();
+    // 低端机同时缓存两个校区容易触发内存警告，这里兜住：释放缓存 + 降分辨率
+    this.memHandler=()=>this.handleMemoryWarning();
+    if(wx.onMemoryWarning)wx.onMemoryWarning(this.memHandler);
+  },
+  saveViewState(){
+    try{
+      wx.setStorageSync('campusViewState',{
+        campus:this.data.campus, night:this.data.night,
+        labelsOn:this.data.labelsOn, viewMode:this.data.viewMode,
+        orbitDir:this.data.orbitDir,
+        ts:Date.now()
+      });
+    }catch(e){}
+  },
   // 最近浏览：本地记住最近 4 个地点，收起态可直接回看
   loadRecent(){
     try{
@@ -42,6 +70,21 @@ Page({
       this.recentIds=ids;
       this.setData({recent:ids.map(id=>({id,name:byId.get(id).name}))});
     }catch(err){this.recentIds=[];this.setData({recent:[]});}
+  },
+  // 最近浏览管理：长按删单条、按钮清空，结果立即落盘
+  persistRecent(){
+    try{wx.setStorageSync('campus3d.recent',this.recentIds);}catch(err){}
+    this.setData({recent:this.recentIds.map(x=>({id:x,name:byId.get(x).name}))});
+  },
+  removeRecent(e){
+    const id=e.currentTarget.dataset.id;if(!id)return;
+    this.recentIds=(this.recentIds||[]).filter(x=>x!==id);
+    this.persistRecent();
+    wx.vibrateShort?.({type:'light'});
+  },
+  clearRecent(){
+    this.recentIds=[];this.persistRecent();
+    wx.vibrateShort?.({type:'light'});
   },
   recordRecent(id){
     const place=byId.get(id);if(!place)return;
@@ -56,7 +99,6 @@ Page({
     const id=e.currentTarget.dataset.id;
     if(id)this.select(id);
   },
-  noop(){},
   // 首次使用给一次手势提示，之后不再打扰
   showGestureTip(){
     try{
@@ -77,6 +119,9 @@ Page({
         this.canvasRect=box;
         const dpr=wx.getWindowInfo?wx.getWindowInfo().pixelRatio:wx.getSystemInfoSync().pixelRatio;
         this.view=new CampusView(box.node,box.width,box.height,dpr);
+        this.view.labelsOn=this.data.labelsOn!==false;
+        if(this.data.night)this.view.setNight(true);
+        if(this.pendingViewMode){this.view.setView(this.pendingViewMode);this.setData({viewMode:this.pendingViewMode});this.pendingViewMode=null;}
         this.stageW=Math.round(box.width);
         this.measureStage();
         this.loadCampus(this.data.campus);
@@ -89,27 +134,91 @@ Page({
     q.select('#stage').boundingClientRect();
     q.select('.map-toolbar').boundingClientRect();
     q.select('.grip').boundingClientRect();
-    q.select('#dock').boundingClientRect();
-    q.exec(([stage,bar,grip,dock])=>{
+    q.select('.peek').boundingClientRect();
+    q.exec(([stage,bar,grip,peek])=>{
       if(!stage||!stage.height)return;
       this.stageH=Math.round(stage.height);
       this.toolbarH=bar?Math.round(bar.height):48;
-      // 收起态高度直接量整个 dock，包含手柄、搜索入口和最近浏览
+      if(grip&&grip.height)this.gripH=Math.round(grip.height);
+      // 收起态高度 = 手柄 + peek 内容 + 安全区。
+      // 绝不能量 #dock 本身：它的高度由 dockHeight 控制，而 dockHeight 又来自这个测量，
+      // 会自锁放大（初始 176px 被当成内容高度反复垫高），这正是底部大片空白的根源。
       const wi=(wx.getWindowInfo?wx.getWindowInfo():(wx.getSystemInfoSync?wx.getSystemInfoSync():{}))||{};
       this.safeBottom=wi.safeArea&&wi.windowHeight?Math.max(0,Math.round(wi.windowHeight-wi.safeArea.bottom)):0;
-      if(grip&&dock&&dock.height>grip.height&&dock.height<400)this.peekH=Math.round(dock.height+this.safeBottom);
-      else if(!this.peekH)this.peekH=Math.min(200,Math.max(150,Math.round(stage.height*0.24)));
+      const content=(grip&&grip.height?grip.height:48)+(peek&&peek.height?peek.height:50);
+      this.peekH=Math.round(content+this.safeBottom);
       if(this.collapsed()&&!this.dockTimer)this.setData({dockHeight:this.peekH});
       if(this.view)this.resizeMap();
     });
   },
   loadCampus(id){
+    if(!this.view)return;
     this.setData({status:'正在绘制校园…'});
     if(this.view)this.view.onProgress=p=>{if(!this.closed)this.setData({status:'正在绘制校园 '+Math.round(p*100)+'%'});};
-    this.view.load(id,()=>this.setData({status:''},()=>this.resizeMap()),err=>this.sceneError(err));
+    this.view.load(id,()=>{
+      this.retriedScene=false;
+      this.setData({status:''},()=>{
+        this.resizeMap();
+        if(this.pendingShareId){
+          const pid=this.pendingShareId;this.pendingShareId=null;
+          if(byId.has(pid))this.select(pid);
+        }
+      });
+    },err=>this.sceneError(err));
   },
-  sceneError(err){console.error(err);if(this.view){this.view.dispose();this.view=null;}this.setData({status:'3D 画布暂不可用，可继续搜索和查看步行步骤'});},
-  onUnload(){this.closed=true;if(this.view)this.view.dispose();},
+  sceneError(err){
+    console.error(err);
+    if(this.view){this.view.dispose();this.view=null;}
+    // 首次失败自动重试一次：内存紧张或上下文未就绪时建园可能抛错，重建往往能成功
+    if(!this.retriedScene){
+      this.retriedScene=true;
+      this.setData({status:'正在重试绘制校园…'});
+      setTimeout(()=>{if(!this.closed)this.onReady();},600);
+      return;
+    }
+    this.setData({status:'3D 画布暂不可用，可继续搜索和查看步行步骤'});
+  },
+  // 转发给好友：若正看着某栋楼，分享后好友打开会直接定位到那栋楼
+  onShareAppMessage(){
+    const b=this.data.selected;
+    return {
+      title: b ? (b.name+' · 泥彩校园地图') : '泥彩校园地图 · 龙湖校区 3D 导览',
+      path: '/pages/campus/index'+(b?'?id='+encodeURIComponent(b.id):'')
+    };
+  },
+  // 内存警告：先释放非当前校区缓存（最大头），再把渲染分辨率降到 1x
+  handleMemoryWarning(){
+    const freed=this.view&&this.view.releaseCached?this.view.releaseCached():0;
+    if(this.view&&this.view.dpr>1){
+      this.view.dpr=1;
+      if(this.view.applyDpr)this.view.applyDpr();
+    }
+    if(freed||this.view)console.warn('[内存警告] 释放缓存校区',freed,'个，分辨率降至', this.view?this.view.dpr:'-');
+  },
+  // 从后台回来：WebGL 上下文可能被系统回收，丢了就重建，避免黑屏
+  onShow(){
+    if(this.closed||!this.view)return;
+    if(this.view.contextAlive&&!this.view.contextAlive()){
+      this.view.dispose();this.view=null;
+      this.setData({status:'正在恢复画布…'},()=>this.onReady());
+    }
+  },
+  // 退到后台时停掉导览与惯性，避免回到前台时镜头已经跑远
+  onHide(){
+    this.saveViewState();
+    this.pausePlay();
+    // 退到后台就停环游，回到前台不会发现镜头已经转了好几圈
+    if(this.view)this.view.setOrbit(false);
+    if(this.data.orbit)this.setData({orbit:0});
+    this.stopFling();
+  },
+  onUnload(){
+    this.saveViewState();
+    this.closed=true;this.pausePlay();
+    if(wx.offMemoryWarning&&this.memHandler)wx.offMemoryWarning(this.memHandler);
+    this.stopFling();
+    if(this.view){this.view.dispose();this.view=null;}
+  },
   onResize(){this.resizeMap();},
   resizeMap(after){
     if(!this.view)return;
@@ -135,6 +244,8 @@ Page({
   },
   switchTo(id){
     if(this.data.campus===id)return;
+    if(this.view)this.view.setOrbit(false);
+    if(this.data.orbit)this.setData({orbit:0});
     this.prepare(id);if(this.view){try{this.loadCampus(id);}catch(err){this.sceneError(err);}}
   },
   campusTap(e){
@@ -150,7 +261,8 @@ Page({
     return this.data.listAnchor==='finder-top-a'?'finder-top-b':'finder-top-a';
   },
   tab(mode,after){
-    const updates={mode,routeSide:'',routeQuery:'',routeMatches:[],dragY:0,dragging:false};
+    const updates={mode,routeSide:'',routeQuery:'',routeMatches:[],dragY:0,dragging:false,dockMini:false,viewOpen:false};
+    if(mode!=='search'&&mode!=='map')updates.finderFocus=false;
     if(mode==='search'){
       Object.assign(updates,this.searchData(this.data.query),{listAnchor:this.nextListAnchor()});
     }
@@ -170,7 +282,7 @@ Page({
           // 量不到或量飞了（首次渲染、动画中）时回落到半屏，避免把地图压没
           if(!dockH||dockH<150||dockH>(this.stageH||600)-160)dockH=Math.round((this.stageH||600)*0.5);
           if(this.view&&this.stageW&&this.stageH){
-            const canvasH=Math.max(140,this.stageH-this.toolbarH-dockH);
+            const canvasH=Math.max(140,this.stageH-dockH);
             this.view.fitTo(this.stageW,canvasH);
             if(this.view.framing){this.view.centerProjection();this.view.fit();this.view.draw();}
           }
@@ -179,7 +291,7 @@ Page({
         return;
       }
       if(this.view&&this.stageW&&this.stageH){
-        const canvasH=Math.max(140,this.stageH-this.toolbarH-Math.round(target));
+        const canvasH=Math.max(140,this.stageH-Math.round(target));
         this.view.fitTo(this.stageW,canvasH);
         if(this.view.framing){this.view.centerProjection();this.view.fit();this.view.draw();}
       }
@@ -188,6 +300,8 @@ Page({
   },
   // 除收起态外，抽屉一律按内容高度；max-height 兜住长列表
   dockTarget(mode){
+    // mini 态：只留手柄条（高度含安全区，与 peekH 口径一致）
+    if(this.data.dockMini&&this.collapsed())return (this.gripH||48)+(this.safeBottom||0);
     return this.collapsed()?(this.peekH||120):0;
   },
   hintText(){
@@ -195,17 +309,33 @@ Page({
     return name+' · '+(this.items?this.items.length:0)+' 处地点 · 点楼看介绍';
   },
   collapsed(){return this.data.mode==='map'&&!this.data.pickSide&&!this.data.selected;},
-  openSearch(){this.tab('search');},
+  openSearch(){this.tab('search',()=>this.setData({finderFocus:true}));},
   openRoute(){this.tab('route');},
-  sheetToggle(){this.tab(this.collapsed()?(this.lastMode||'search'):'map');},
+  // 借鉴微信官方 awesome-skyline segmented-half-screen 的方向优先吸附：
+  // 点击一步到位——收起态(含 mini)直接展开完整面板，展开态收回 peek；
+  // 不再要求"先收窄再展开"两步，避免点"展开"却变窄的反直觉。
+  sheetToggle(){
+    if(this.collapsed()){this.tab(this.lastMode||'search');return;}
+    this.tab('map');
+  },
+  // 面板档位高度（px）：mini 只留手柄 / peek 搜索入口 / full 按内容撑开
+  snapHeights(){
+    return {
+      mini:(this.gripH||48)+(this.safeBottom||0),
+      peek:(this.peekH||98)
+    };
+  },
   sheetStart(e){
     const t=e.touches&&e.touches[0];
     if(!t)return;
-    // 手柄上的展开/收起按钮自己处理点击，不进入拖拽判定，避免双触发闪烁
-    if(e.currentTarget&&e.currentTarget.dataset&&e.currentTarget.dataset.grip==='btn'){
+    // 手柄上的按钮自己处理点击，避免误触抽屉拖拽和吸附。
+    if(e.target?.dataset?.grip==='btn'||e.currentTarget?.dataset?.grip==='btn'){
       this.sheetY=null;return;
     }
-    this.sheetY=t.clientY;this.sheetT=Date.now();this.sheetRaw=0;this.sheetPeak=0;
+    this.sheetY=t.clientY;this.sheetT=Date.now();
+    // 记录拖拽起点高度，跟手时以此为基准增减
+    this.sheetBase=(this.data.autoHeight?(this.stageH||600)*.5:this.data.dockHeight);
+    this.sheetPeak=0;this.sheetLast=0;this.sheetLastT=Date.now();
     this.setData({dragging:true});
   },
   sheetMove(e){
@@ -213,31 +343,58 @@ Page({
     const t=e.touches&&e.touches[0];
     if(!t)return;
     const dy=t.clientY-this.sheetY;
-    this.sheetRaw=dy;
-    // 只记录方向与力度，反馈写在手柄那一行（抽屉本体上移会钻进原生画布下面，看不见）
+    const now=Date.now();
+    const segT=Math.max(1,now-(this.sheetLastT||now));
+    // 最后一段瞬时速度：快速小幅甩动也该被识别为明确意图，
+    // 用整段峰值/总时间会把这种甩动稀释掉。
+    this.sheetV=(dy-(this.sheetLast||0))/segT;
+    this.sheetLastT=now;
+    this.sheetLast=dy;
     if(Math.abs(dy)>Math.abs(this.sheetPeak))this.sheetPeak=dy;
-    let next='';
-    if(dy<-24)next=this.collapsed()?'松手展开找地点':'已展开';
-    else if(dy>24)next='松手收起';
-    if(next!==this.data.dragHint)this.setData({dragHint:next});
+    const levels=this.snapHeights();
+    const full=(this.stageH||600)*.5;
+    // 跟手：面板高度实时跟随手指，夹在 mini~full 之间；画布同步 fitTo 保持构图不跳
+    const target=Math.max(levels.mini,Math.min(full,this.sheetBase-dy));
+    this.setData({dockHeight:Math.round(target)});
+    if(this.view&&this.stageW&&this.stageH){
+      this.view.fitTo(this.stageW,Math.max(140,this.stageH-Math.round(target)));
+    }
+    let hint='';
+    if(dy<-24)hint='松手展开';
+    else if(dy>24)hint='松手收起';
+    if(hint!==this.data.dragHint)this.setData({dragHint:hint});
   },
   sheetEnd(){
     if(this.sheetY==null)return;
     const moved=this.sheetPeak||0;
-    const fast=moved/Math.max(1,Date.now()-this.sheetT);
-    this.sheetY=null;this.sheetRaw=0;this.sheetPeak=0;
-    this.setData({dragging:false,dragHint:''});
+    const last=this.sheetLast||0;
+    const elapsed=Math.max(1,Date.now()-this.sheetT);
+    const fast=moved/elapsed;
+    // 取"整段平均速度"与"最后一段速度"中较大的，快速收尾的甩动不会被漏掉
+    const flick=Math.abs(this.sheetV||0)>Math.abs(fast)?this.sheetV:fast;
+    this.sheetY=null;this.sheetPeak=0;this.sheetLast=0;this.sheetV=0;this.sheetLastT=0;
+    const levels=this.snapHeights();
+    // 方向优先（官方 segmented-half-screen 的核心）：最后一段的上/下滑决定吸附目标，
+    // 距离和速度只用来判定"是否有明确意图"，避免拖到一半松手卡在中间档。
+    const intent=Math.abs(moved)>=36||Math.abs(flick)>=0.4;
+    // 方向以最后一段为准；若最后一段太短（手指停住再松手），退回整段方向
+    const dir=Math.abs(last)>=6?last:moved;
+    const up=intent?(dir<0):false;
     const wasCollapsed=this.collapsed();
-    if(Math.abs(moved)<10){this.fire();this.sheetToggle();return;}
-    if(wasCollapsed&&(moved<-36||fast<-0.4)){this.fire();this.tab(this.lastMode||'search');}
-    else if(!wasCollapsed&&(moved>36||fast>0.4)){this.fire();this.tab('map');}
+    this.setData({dragging:false,dragHint:'',dragY:0});
+    if(!intent){this.fire();this.sheetToggle();return;}
+    if(up){
+      // 上滑：mini/peek → 展开完整面板
+      this.setData({dockMini:false});
+      this.tab(this.lastMode||'search');
+    }else{
+      // 下滑：展开态 → peek；已是收起态 → mini 窄条
+      if(wasCollapsed){this.setData({dockMini:true});this.animateDock(levels.mini);}
+      else this.tab('map');
+    }
+    this.fire();
   },
   fire(){try{wx.vibrateShort&&wx.vibrateShort({type:'light'})}catch(err){}},
-  tabTap(e){
-    const mode=e.currentTarget.dataset.mode;
-    if(mode===this.data.mode&&!this.data.routeSide)return;
-    this.tab(mode);
-  },
   searchData(query,allCampuses=this.data.allCampuses){
     const q=key(query);
     const cacheKey=this.data.campus+'|'+allCampuses+'|'+(this.data.catFilter||'')+'|'+q;
@@ -253,7 +410,8 @@ Page({
       }
       const group=CAT_GROUPS.find(g=>g.k===(this.data.catFilter||''))||CAT_GROUPS[0];
       const rows=places.filter(b=>inGroup(b,group)).map(b=>({
-        id:b.id,name:b.name,sub:(b.campus==='west'?'西校区':'东校区')+' · '+b.cat+' · '+b.id
+        id:b.id,name:b.name,accent:b.accent||'#b6503c',
+        sub:(b.campus==='west'?'西校区':'东校区')+' · '+b.cat+' · '+b.id
       }));
       this.searchList={key:cacheKey,rows};
     }
@@ -272,12 +430,17 @@ Page({
   },
   toggleFinderScope(){
     const allCampuses=!this.data.allCampuses;
-    this.setData({allCampuses,...this.searchData('',allCampuses),listAnchor:this.nextListAnchor()});
+    // 保留当前输入：用户搜了一半再切"两校区"不该把词清空，
+    // 有 query 时 searchData 本就跨校区检索，切换照常生效。
+    const q=this.data.routeSide?this.data.routeQuery:this.data.query;
+    this.setData({allCampuses,...this.searchData(q,allCampuses),listAnchor:this.nextListAnchor()});
   },
   finderInput(e){
     if(this.data.routeSide)this.typeEndpoint(e);
     else this.search(e.detail.value);
   },
+  // 失焦后复位，保证下次进入搜索时 focus 由 false→true 能再次拉起键盘
+  finderBlur(){if(this.data.finderFocus)this.setData({finderFocus:false});},
   clearFinder(){
     if(this.data.routeSide)this.typeEndpoint({detail:{value:''}});
     else this.search('');
@@ -288,13 +451,17 @@ Page({
   },
   select(id,focus=true){
     const b=byId.get(id);if(!b)return;
+    // 选楼会 focus 到该楼，残留惯性会立刻把 target 拖走（镜头对着楼却慢慢偏开）
+    if(focus)this.stopFling();
     this.recordRecent(id);
     this.switchTo(b.campus);
-    const selected={id,name:b.name,desc:b.desc,cat:b.cat};
-    this.setData({selected},()=>{
+    // 带上类别色和标签，供信息卡做类型识别（色点呼应地图上的建筑类别色）
+    const selected={id,name:b.name,desc:b.desc,cat:b.cat,accent:b.accent||'#b6503c',tags:(b.tags||[]).slice(0,3)};
+    this.setData({selected,finderFocus:false},()=>{
       this.tab('map',()=>{
       if(this.data.mode!=='map'||this.data.selected?.id!==id||!this.view||this.view.campus.id!==b.campus)return;
         this.view.model.state.selected=b;
+        if(this.view.model.setSelected)this.view.model.setSelected(b);
         if(focus)this.view.focus(b);
         else this.view.queueDraw();
       });
@@ -302,11 +469,16 @@ Page({
   },
   closeCard(){
     if(!this.data.selected)return;
-    if(this.view?.model)this.view.model.state.selected=null;
+    if(this.view?.model){
+      this.view.model.state.selected=null;
+      if(this.view.model.setSelected)this.view.model.setSelected(null);
+      this.view.queueDraw();
+    }
     this.setData({selected:null},()=>this.resizeMap());
   },
   fromCard(e){
     const side=e.currentTarget.dataset.side;
+    if(this.view?.model&&this.view.model.setSelected)this.view.model.setSelected(null);
     this.setData({[side]:1+this.items.findIndex(b=>b.id===this.data.selected.id),selected:null});
     this.tab('route');this.plan();
   },
@@ -338,7 +510,10 @@ Page({
     const side=e.currentTarget.dataset.side;
     if(side!=='origin'&&side!=='end')return;
     this.endpointList=null;
-    this.setData({routeSide:side,...this.endpointData(''),listAnchor:this.nextListAnchor()},()=>this.resizeMap());
+    this.setData({routeSide:side,...this.endpointData(''),listAnchor:this.nextListAnchor()},()=>{
+      this.resizeMap();
+      setTimeout(()=>this.setData({finderFocus:true}),220); // 等抽屉展开动画结束后再聚焦
+    });
   },
   endpointData(query){
     const q=key(query);
@@ -358,11 +533,11 @@ Page({
     const query=e.detail.value;
     this.setData({...this.endpointData(query),listAnchor:this.nextListAnchor()});
   },
-  cancelEndpoint(){this.setData({routeSide:'',routeQuery:'',routeMatches:[]},()=>this.resizeMap());},
+  cancelEndpoint(){this.setData({routeSide:'',routeQuery:'',routeMatches:[],finderFocus:false},()=>this.resizeMap());},
   applyEndpoint(e){
     const side=this.data.routeSide,index=Number(e.currentTarget.dataset.index);
     if(!['origin','end'].includes(side)||!this.data.routeMatches.some(r=>r.index===index))return;
-    this.setData({[side]:index,routeSide:'',routeQuery:'',routeMatches:[]});
+    this.setData({[side]:index,routeSide:'',routeQuery:'',routeMatches:[],finderFocus:false});
     this.plan();this.resizeMap();
   },
   swap(){this.setData({origin:this.data.end,end:this.data.origin});this.plan();},
@@ -371,10 +546,39 @@ Page({
   },
   nextStep(){
     if(!this.route)return;
+    this.pausePlay(); // 手动操作接管，避免与自动播放叠加导致节奏错乱
     if(this.data.step+1===this.legs.length){this.stop();return;}
     this.showStep(this.data.step+1);
   },
+  // 自动导览：按每步实际距离给停留时间——短步快过、长步多停，到终点自动停。
+  // 人走 5 米约 4 秒，但手机上逐字读提示也需要时间，所以取"阅读时间 + 步行时间"的折中。
+  stepDelay(leg){
+    const d=(leg&&leg.dist)||0;
+    return Math.max(1200,Math.min(3600,900+d*12));
+  },
+  togglePlay(){
+    if(this.data.playing){this.pausePlay();return;}
+    if(!this.route||!this.legs.length)return;
+    // 导览按钮在抽屉面板里，不经过画布的 start()，残留惯性不会被它掐掉。
+    // 不掐的话：松手甩一下立刻点「开始导览」，画面还在惯性滑行，刚框好的路线被拖走。
+    this.stopFling();
+    if(this.data.step>=this.legs.length-1)this.showStep(0);
+    this.setData({playing:true});
+    this.playTimer=setTimeout(()=>this.playTick(),Math.min(1400,this.stepDelay(this.legs[this.data.step])));
+  },
+  playTick(){
+    if(!this.data.playing||!this.route||this.closed)return;
+    const next=this.data.step+1;
+    if(next>=this.legs.length){this.pausePlay();return;}
+    this.showStep(next);
+    this.playTimer=setTimeout(()=>this.playTick(),this.stepDelay(this.legs[next]));
+  },
+  pausePlay(){
+    clearTimeout(this.playTimer);this.playTimer=null;
+    if(this.data.playing)this.setData({playing:false});
+  },
   plan(){
+    this.pausePlay();
     this.route=null;this.legs=[];if(this.view){this.view.clearRoute();this.view.draw();}
     this.setData({turns:[],step:0,summary:'',hint:'',expanded:false});
     const all=[...this.items,...this.pinOptions];
@@ -394,9 +598,12 @@ Page({
     });
   },
   showStep(step){if(!this.route)return;this.setData({step});if(this.view)this.view.step(this.route,this.legs[step]);},
-  advance(e){this.showStep(Math.min(this.legs.length-1,Math.max(0,this.data.step+Number(e.currentTarget.dataset.dir))));},
-  showAll(){this.setData({expanded:!this.data.expanded},()=>this.resizeMap());},
+  advance(e){this.pausePlay();this.showStep(Math.min(this.legs.length-1,Math.max(0,this.data.step+Number(e.currentTarget.dataset.dir))));},
+  showAll(){this.pausePlay();this.setData({expanded:!this.data.expanded},()=>this.resizeMap());},
   jump(e){
+    this.pausePlay();
+    // 跳步会把镜头重新框到某一段，残留惯性随后会把框好的 target 拖走
+    this.stopFling();
     const index=Number(e.currentTarget.dataset.index);
     this.setData({expanded:false},()=>{
       this.showStep(index);
@@ -406,19 +613,91 @@ Page({
       });
     });
   },
-  overview(){if(this.view&&this.route)this.view.frame(this.route.points);},
+  // 看全程：先停自动导览，否则导览的下一步会把镜头从全程视角抢回单段；
+  // 再掐惯性，否则刚框好的全程视角会被残留惯性拖走。
+  overview(){
+    this.pausePlay();
+    this.stopFling();
+    if(this.view&&this.route)this.view.frame(this.route.points);
+  },
   stop(){
     this.pinOptions=[];
     this.setData({origin:0,end:0,editRoute:false,options:this.data.options.slice(0,this.items.length+1)});
     this.plan();this.tab('map');
   },
-  zoomMap(e){if(this.view)this.view.zoom(Number(e.currentTarget.dataset.ratio));},
-  home(){if(this.view)this.view.home();this.setData({selected:null},()=>this.resizeMap());},
+  // 缩放键同理：view.zoom() 只 stopOrbit，惯性帧仍会接着拖 target，
+  // 表现成「点了放大，画面却继续往惯性方向滑」。
+  zoomMap(e){this.stopFling();if(this.view)this.view.zoom(Number(e.currentTarget.dataset.ratio));},
+  // 视角预设：全景 / 45° / 俯视 / 贴地。菜单浮在标题栏下方（原生 canvas 之上压不住，只能放在栏内）
+  toggleViewMenu(){
+    if(!this.view)return;
+    this.setData({viewOpen:!this.data.viewOpen});
+    this.fire();
+  },
+  pickView(e){
+    const preset=e.currentTarget.dataset.preset||'home';
+    // 同 home()：切档位是明确意图，先掐惯性，否则缓动会被惯性帧 cancelTween 掉
+    this.stopFling();
+    this.setData({viewOpen:false,viewMode:preset,orbit:0});
+    if(this.view)this.view.setView(preset);
+    this.fire();
+  },
+  // 自动环游：相机绕校园中心匀速转。任何手势、选中建筑、切校区都会自动停。
+  // 四态循环：关 → 1× → 2× → 慢速(0.5×) → 关。复用同一按钮，不额外占档位栏空间；
+  // 已在环游时点击只换速度，不重启镜头。
+  toggleOrbit(){
+    if(!this.view)return;
+    const cur=this.data.orbit||0;
+    const next=(cur+1)%4;
+    if(next&&this.data.playing)this.pausePlay();
+    const mul=[1,1,2,.5][next];
+    // 开环游＝明确的模式切换，残留的惯性必须让位：fling 的每一帧都会走
+    // view.transform()，虽然那里已经对惯性帧不调 stopOrbit，但惯性还会带着
+    // target 平移，和环游抢镜头。这里直接掐掉惯性，从源头断干净。
+    if(next)this.stopFling();
+    this.setData({orbit:next,viewOpen:false});
+    this.view.onOrbitStop=()=>{if(!this.closed&&this.data.orbit)this.setData({orbit:0});};
+    this.view.setOrbit(next>0,mul,this.data.orbitDir||1);
+    this.fire();
+  },
+  // 环游方向：只在环游中出现。切换不重启镜头（只改角度增量的符号），画面不会一顿。
+  flipOrbit(){
+    if(!this.view||!this.data.orbit)return;
+    const dir=(this.data.orbitDir||1)>0?-1:1;
+    this.setData({orbitDir:dir});
+    this.view.setOrbit(true,null,dir);
+    this.saveViewState();
+    this.fire();
+  },
+  home(){
+    // 惯性还没停就按全景，残留的 fling 帧会把刚起步的 320ms 缓动 cancelTween 掉，
+    // 再顺着惯性把 target 拖回边界 —— 表现成「按了全景，画面不回中还被拽走」。
+    this.stopFling();
+    if(this.view){this.view.setOrbit(false);this.view.setView('home');}
+    this.setData({selected:null,viewOpen:false,viewMode:'home',orbit:0},()=>this.resizeMap());
+  },
+  toggleNight(){
+    const night=!this.data.night;
+    this.setData({night});
+    if(this.view)this.view.setNight(night);
+    wx.showToast?.({title:night?'夜景模式 · 灯光已亮起':'白天模式',icon:'none',duration:1200});
+  },
+  // 地名显隐：看建筑全貌时关掉标签，避免遮挡（借鉴北航校园 3D 的"显示地名"）
+  toggleLabels(){
+    const on=!this.data.labelsOn;
+    this.setData({labelsOn:on},()=>{
+      if(this.view){this.view.labelsOn=on;if(this.view.model)this.view.model.state.labelsOn=on;this.view.queueDraw();}
+    });
+    this.fire();
+  },
   resetTwist(){this.twistTravel=0;this.rotatingGesture=false;},
   start(e){
     if(!this.view||!e.touches.length)return;
+    // 用户自己操作地图即视为接管，自动导览让位
+    if(this.data.playing)this.pausePlay();
+    if(this.data.viewOpen)this.setData({viewOpen:false});
     this.dismissGestureTip();
-    if(this.flingTimer){clearTimeout(this.flingTimer);this.flingTimer=null;}
+    this.stopFling();
     const next=gesture(e.touches,this.canvasRect);
     if(next.count===1&&!this.prev){this.down=next;this.drag=false;}
     else this.drag=true;
@@ -433,6 +712,8 @@ Page({
     if(!this.drag){
       if(Math.hypot(next.x-this.down.x,next.y-this.down.y)<9)return;
       this.drag=true;
+      // 手动拖过一次，机位就不再是预设值，按钮回到中性态
+      if(this.data.viewMode!=='home')this.setData({viewMode:'home'});
     }
     let ratio=1,twist=0,pitch=0;
     if(next.count===2){
@@ -479,22 +760,42 @@ Page({
     if(this.drag)this.fling();
     this.prev=null;
   },
-  // 松手后的惯性：按最后速度继续滑，指数衰减，撞到边界由 limitCamera 兜住
+  // 松手后的惯性：交给 canvas 的 requestAnimationFrame 驱动（与绘制同一时钟，
+  // 不再用 setTimeout(16) 造成节拍抖动）；位移与衰减都按真实 delta 折算，
+  // 高刷屏/掉帧时手感一致。撞边界仍由 limitCamera 兜住。
+  stopFling(){
+    if(this.flingFrame!=null&&this.view&&this.view.cancelFrame)this.view.cancelFrame(this.flingFrame);
+    this.flingFrame=null;
+    if(this.flingTimer){clearTimeout(this.flingTimer);this.flingTimer=null;}
+  },
+  scheduleFling(step){
+    const raf=this.view&&this.view.requestFrame;
+    if(raf){this.flingTimer=null;this.flingFrame=raf(step);}
+    else{this.flingTimer=setTimeout(step,16);}
+  },
   fling(){
     const v=this.vel;
     if(!v||Math.hypot(v.x,v.y)<0.32||!this.lastPt)return;
-    if(this.flingTimer)clearTimeout(this.flingTimer);
-    let x=v.x,y=v.y,pt=this.lastPt;
+    this.stopFling();
+    let x=v.x,y=v.y,pt=this.lastPt,last=Date.now();
     const step=()=>{
-      x*=.92;y*=.92;
-      if(Math.hypot(x,y)<.05){this.flingTimer=null;return;}
-      const nx=pt.x+x*16,ny=pt.y+y*16;
-      if(!this.view){this.flingTimer=null;return;}
-      this.view.transform(pt,{x:nx,y:ny},1,0);
+      this.flingFrame=null;
+      if(!this.view)return;
+      // 环游已经接管镜头：惯性立刻退场，别和环游抢 target / 机位
+      if(this.view.orbitOn)return;
+      const now=Date.now();
+      const dt=Math.min(48,Math.max(8,now-last)); // 真实间隔，夹住防跳帧
+      last=now;
+      const decay=Math.pow(.92,dt/16);            // 与帧率无关的指数衰减
+      x*=decay;y*=decay;
+      if(Math.hypot(x,y)<.05)return;
+      const nx=pt.x+x*dt,ny=pt.y+y*dt;
+      // 第 6 个参数 passive=true：惯性帧不是手指，不能停环游
+      this.view.transform(pt,{x:nx,y:ny},1,0,0,true);
       pt={x:nx,y:ny};
-      this.flingTimer=setTimeout(step,16);
+      this.scheduleFling(step);
     };
-    this.flingTimer=setTimeout(step,16);
+    this.scheduleFling(step);
   },
   cancel(){this.prev=null;this.drag=true;}
 });

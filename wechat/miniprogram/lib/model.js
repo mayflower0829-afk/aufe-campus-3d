@@ -253,6 +253,9 @@ function facade(wm, hm, floors, color, accent, style) {
   if (facadeCache.has(key)) return facadeCache.get(key);
   const W = 256, H = 256;
   const c = makeCanvas(W, H), x = c.getContext('2d');
+  // 夜景自发光图：只用半分辨率记录亮窗，白天不显示，切夜景时由 emissiveIntensity 点亮
+  const EW = 128, ec = makeCanvas(EW, EW), ex = ec.getContext('2d');
+  ex.fillStyle = '#000'; ex.fillRect(0, 0, EW, EW);
   x.fillStyle = color; x.fillRect(0, 0, W, H);
   const grad = x.createLinearGradient(0, 0, 0, H);
   grad.addColorStop(0, 'rgba(255,255,255,.12)');
@@ -267,7 +270,12 @@ function facade(wm, hm, floors, color, accent, style) {
   const rows = Math.max(1, Math.round(rf));
   const mx = W * 0.075, mt = H * 0.11, mb = H * 0.085;
   const cellW = (W - mx * 2) / cols, cellH = (H - mt - mb) / rows;
-  function lit() { rnd(); rnd(); }
+  // 保持原有两次随机数消耗，窗位排布不变；同时在发光图上标出这扇窗
+  function lit(wx, wy, ww, wh) {
+    rnd(); rnd();
+    ex.fillStyle = '#ffd9a6';
+    ex.fillRect(wx / 2, wy / 2, ww / 2, wh / 2);
+  }
   if (style === 'stonewall') {
     x.fillStyle = color; x.fillRect(0, 0, W, H);
     const gr = x.createLinearGradient(0, 0, 0, H);
@@ -323,7 +331,7 @@ function facade(wm, hm, floors, color, accent, style) {
     // 少量亮窗
     for (let r = 0; r < rows; r++) for (let k = 0; k < 8; k++) if (rnd() < 0.3) {
       const wx = mx + (W - mx * 2) * k / 8 + 4, wy = mt + r * cellH + cellH * 0.35;
-      ex.fillStyle = '#ffd9a6'; ex.globalAlpha = 0.35; ex.fillRect(wx, wy, (W - mx * 2) / 8 - 8, cellH * 0.4); ex.globalAlpha = 1;
+      lit(wx, wy, (W - mx * 2) / 8 - 8, cellH * 0.4);
     }
   } else if (style === 'band') {
     for (let r = 0; r < rows; r++) {
@@ -410,8 +418,9 @@ function facade(wm, hm, floors, color, accent, style) {
   x.fillRect(W / 2 - W * 0.09, H - mb - 2, W * 0.18, mb + 2);
   x.fillStyle = 'rgba(255,255,255,.18)';
   x.fillRect(W / 2 - W * 0.09, H - mb - 2, W * 0.18, 3);
+  // 夜景发光图只保存画布，等首次切夜景时才转成纹理：建园阶段省掉一半 getImageData。
   const map = canvasTexture(c, null);
-  const out = { map };
+  const out = { map, glow: ec };
   facadeCache.set(key, out);
   return out;
 }
@@ -610,7 +619,7 @@ function addLabel(b, parent, yOverride) {
     transparent: true, depthTest: true, depthWrite: false, sizeAttenuation: true
   });
   const sp = new THREE.Sprite(mat);
-  const hWorld = (b.cat === '湖' || b.cat === '广场') ? 4.4 : 5.0;
+  const hWorld = (b.cat === '湖' || b.cat === '广场') ? 5.7 : 6.5;
   sp.scale.set(hWorld * 2.6, hWorld, 1);
   sp.visible = false;
   sp.position.set(b.x, yOverride != null ? yOverride : ((b.h || 0) + 5.0), b.z);
@@ -633,9 +642,10 @@ function addBoxBuilding(b, parent) {
   // 楼体
   const f = facade(w, h, b.floors, b.color, b.accent, appearance.facade);
   const mat = new THREE.MeshLambertMaterial({
-    map: f.map
+    map: f.map,
+    emissive: 0xffd9a6, emissiveIntensity: 0
   });
-  state.windowMats.push(mat);
+  mat.userData.glowCanvas=f.glow;state.windowMats.push(mat);
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   body.position.y = h / 2 + 0.42;
   body.castShadow = true; body.receiveShadow = true;
@@ -1753,9 +1763,10 @@ function addDetailBuilding(b, parent) {
     } else {
       const f = facade(p.w, p.h, floors, p.color, p.accent, p.style);
       mat = new THREE.MeshLambertMaterial({
-        map: f.map
+        map: f.map,
+        emissive: 0xffd9a6, emissiveIntensity: 0
       });
-      state.windowMats.push(mat);
+      mat.userData.glowCanvas=f.glow;state.windowMats.push(mat);
     }
     const geometry = round
       ? new THREE.CylinderGeometry(p.w / 2, p.w / 2, p.h, 24)
@@ -2862,12 +2873,20 @@ function addFlag(campus, group) {
 }
 
 /* ===== [S5] 标签缩放、远近分级与可见性 ===== */
-function updateLabels(textureBudget) {
+function updateLabels(textureBudget, w, h, freeze) {
   const labels = state.groups[state.campusId]?.userData.labels;
   if (!labels) return false;
+  // 手势进行中直接沿用上一帧的标签状态：省掉逐个 project 的开销，画面也不会有跳变
+  if (freeze) return false;
   const cp = camera.position;
   const pixel = new THREE.Vector3();
+  const sel = state.selected;
+  const vw = w || 390, vh = h || 844;
+  const fovK = 2 * Math.tan(camera.fov * Math.PI / 360);
+  const cands = [];
   let more = false;
+
+  // 第一遍：只做可见性筛选与投影，把屏幕矩形算出来，不决定最终显示
   for (const it of labels) {
     const sp = it.sprite;
     const b = it.b;
@@ -2876,27 +2895,55 @@ function updateLabels(textureBudget) {
     let show = state.labelsOn;
     if (b.cat === '宿舍' || b.cat === '其他') show = show && d < 380;
     else if (b.cat === '校门') show = show && d < 1000;
-    const sel = state.selected;
     if (d < 62 && (!sel || sel.id !== b.id)) show = false;
     pixel.copy(sp.position).project(camera);
     show = show && pixel.z < 1 && pixel.z > -1 && Math.abs(pixel.x) < 1.16 && Math.abs(pixel.y) < 1.16;
-    if (show && !sp.material.map) {
-      if (textureBudget <= 0) {
-        more = true;
-        sp.visible = false;
-        continue;
-      }
-      textureBudget--;
-      sp.material.map = labelTexture(b.name, b.cat, b.accent).texture;
-      sp.material.needsUpdate = true;
-    }
-    sp.visible = show;
-    if (!show) continue;
-    const k = clamp(d / 170, 0.82, 2.25);
+    if (!show) { sp.visible = false; continue; }
+    const k = clamp(d / 170, 0.82, 2.6);
     const img = sp.material.map && sp.material.map.image;
     const aspect = img ? img.width / img.height : 2.6;
-    const h = it.baseScale * k;
-    if (Math.abs(h - sp.scale.y) > 0.015) sp.scale.set(h * aspect, h, 1);
+    const worldH = it.baseScale * k;
+    // 世界尺寸按透视投影换算成屏幕像素：px = world / (2*d*tan(fov/2)) * 视口高度
+    const pxH = (worldH / (d * fovK)) * vh;
+    const pxW = pxH * aspect;
+    cands.push({
+      sp, it, d, aspect, worldH,
+      cx: (pixel.x * 0.5 + 0.5) * vw,
+      cy: (-pixel.y * 0.5 + 0.5) * vh,
+      pw: pxW, ph: pxH,
+      pri: (sel && sel.id === b.id) ? -1 : 0   // 选中建筑永远优先
+    });
+  }
+
+  // 第二遍：选中的最优先，其次近的（近处看得清、信息更相关），做屏幕避让
+  cands.sort((a, b) => (a.pri - b.pri) || (a.d - b.d));
+  const placed = [];
+  for (const c of cands) {
+    // 与已放置标签相交（留 2px 呼吸间隙）就暂不显示，避免叠字糊成一团
+    let hit = false;
+    for (const p of placed) {
+      if (Math.abs(c.cx - p.cx) * 2 < c.pw + p.pw + 4 &&
+          Math.abs(c.cy - p.cy) * 2 < c.ph + p.ph + 4) { hit = true; break; }
+    }
+    if (hit) { c.sp.visible = false; continue; }
+    placed.push(c);
+    if (!c.sp.material.map) {
+      if (textureBudget <= 0) { more = true; c.sp.visible = false; continue; }
+      textureBudget--;
+      const b = c.it.b;
+      c.sp.material.map = labelTexture(b.name, b.cat, b.accent).texture;
+      c.sp.material.needsUpdate = true;
+    }
+    c.sp.visible = true;
+    // 写回屏幕矩形供 view.pick() 命中：点建筑名字也能选中，不必点在楼体上。
+    // 避让重写时曾漏掉这一步，导致"点名字选中"失效。
+    // 拾取矩形各向外扩 6px：真机手指粗，点名字边缘也算命中
+    const pad = 6;
+    c.sp.userData.pick = {
+      l: c.cx - c.pw / 2 - pad, r: c.cx + c.pw / 2 + pad,
+      t: c.cy - c.ph / 2 - pad, m: c.cy + c.ph / 2 + pad
+    };
+    if (Math.abs(c.worldH - c.sp.scale.y) > 0.015) c.sp.scale.set(c.worldH * c.aspect, c.worldH, 1);
   }
   return more;
 }
@@ -2921,7 +2968,27 @@ group.userData.labels = state.labels;
 state.groups[campus.id] = group;
 scene.add(group);
 
+/* 选中建筑的贴地高亮环：点楼后在地面圈出该楼，给出明确的视觉落点 */
+const selRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.88, 1, 64),
+  new THREE.MeshBasicMaterial({ color:0x1e63ff, transparent:true, opacity:.92, side:THREE.DoubleSide, depthWrite:false })
+);
+selRing.rotation.x = -Math.PI / 2;
+selRing.position.y = 0.6;
+selRing.renderOrder = 4;
+selRing.visible = false;
+group.add(selRing);
+function setSelected(b) {
+  if (!b) { selRing.visible = false; return; }
+  const w = b.w || 20, d = b.d || 20;
+  const r = Math.max(w, d) * 0.68 + 2.5;
+  selRing.scale.set(r, r, 1);
+  selRing.position.set(b.x, 0.6, b.z);
+  selRing.visible = true;
+}
+
 function* buildCampus() {
+  addBaseGround();
   addGround(campus, group);
   yield;
   addRoads(campus, group);
@@ -2950,5 +3017,5 @@ function* buildCampus() {
   if (flagBuilding) addFlag(campus, group);
 }
 
-return {group,state,updateLabels,showWalkingRoute,build:buildCampus()};
+return {group,state,updateLabels,showWalkingRoute,setSelected,build:buildCampus()};
 };

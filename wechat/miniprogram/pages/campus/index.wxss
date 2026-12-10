@@ -1,20 +1,34 @@
-page { height:100%; background:#f5f7fb; color:#172649; font-family:-apple-system,BlinkMacSystemFont,sans-serif; }
-.page { height:100%; display:flex; flex-direction:column; box-sizing:border-box; padding-bottom:env(safe-area-inset-bottom); }
+/* 信息卡三按钮：分享收窄，主操作保持主色 */
+.place-actions .share-place { flex:0 0 60px; padding:0 6px; }
+/* 搜索结果的类别色点：与地图标签、信息卡使用同一套类别色 */
+.finder-line { display:flex; align-items:center; gap:8px; min-width:0; }
+.result-dot { flex:none; width:8px; height:8px; border-radius:4px; }
+/* 背景与底部面板同色，避免面板未精确贴底时露出一条浅灰空白带 */
+page { height:100%; background:#fff; color:#172649; font-family:-apple-system,BlinkMacSystemFont,sans-serif; }
+/* 安全区 padding 只由 .dock 承担；此处再留一次会挤压地图高度、在底部形成灰白空带 */
+.page { height:100%; display:flex; flex-direction:column; box-sizing:border-box; }
 button { box-sizing:border-box; min-height:72rpx; margin:0; padding:13rpx 18rpx; font-size:26rpx; line-height:1.4; border-radius:14rpx; color:#25408f; background:#edf1fa; }
 button::after { border:0; }
 button[disabled] { opacity:.55; }
 .primary,.campuses .active { background:#25408f; color:#fff; }
-.header { flex:none; display:flex; justify-content:center; align-items:center; gap:12rpx; min-height:70rpx; padding:6rpx 16px; box-sizing:border-box; background:#fff; }
-.emblem { flex:none; width:53rpx; height:53rpx; }
-.brand-name { font-size:31rpx; line-height:1.25; letter-spacing:1rpx; font-weight:650; color:#25408f; }
+.header { position:relative; flex:none; display:flex; justify-content:flex-start; align-items:center; gap:12rpx; min-height:70rpx; padding:6rpx 16px; box-sizing:border-box; background:#fff; }
+.header .tool-group { margin-left:auto; }
+.emblem { flex:none; display:flex; align-items:center; justify-content:center; width:53rpx; height:53rpx; border-radius:12rpx; background:#25408f; color:#fff; font-size:20rpx; font-weight:700; }
+.brand-name { flex:0 1 auto; min-width:0; font-size:31rpx; line-height:1.25; letter-spacing:1rpx; font-weight:650; color:#25408f; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .campuses,.row,.endpoints,.picker-row { display:flex; align-items:center; gap:10rpx; }
-.campus-bar { flex:none; padding:0 16px 10px; background:#fff; }
-.campuses { gap:4rpx; padding:4rpx; border-radius:16rpx; background:#edf1f8; }
-.campuses button { flex:1; min-height:62rpx; padding:8rpx 12rpx; background:transparent; border-radius:12rpx; }
+.campus-bar { flex:none; display:flex; align-items:center; gap:8px; padding:0 16px 8px; background:#fff; }
+.campus-bar .campuses { flex:1; min-width:0; }
+.web-download { flex:none; display:flex; align-items:center; min-height:36px; padding:0 9px; border-radius:10px; background:#edf1fa; color:#25408f; font-size:12px; white-space:nowrap; }
+.campuses { gap:4rpx; padding:3rpx; border-radius:14rpx; background:#edf1f8; }
+.campuses button { flex:1; min-height:54rpx; padding:5rpx 12rpx; background:transparent; border-radius:11rpx; }
 .campuses .active { background:#fff; color:#25408f; box-shadow:0 1rpx 5rpx rgba(37,64,143,.13); font-weight:700; }
-.workspace,.map { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; }
-.viewport { flex:1; min-height:0; background:#e9f3f2; }
-.dock { flex:none; background:#fff; min-width:0; border-radius:20px 20px 0 0; overflow:hidden;
+.workspace { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; }
+/* 地图铺满可用高度，工具栏浮在地图上，不再单独占一条白带 */
+.map { position:relative; display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; }
+.viewport { position:relative; flex:1; min-height:0; background:#e9f3f2; }
+/* 安全区由 JS 量出后计入 dockHeight，这里只需 box-sizing 包含 padding，避免高度被叠加两次 */
+.dock { flex:none; background:#fff; min-width:0; border-radius:20px 20px 0 0; overflow:hidden; box-sizing:border-box;
+  transition:height .2s cubic-bezier(.2,.8,.2,1);
   padding-bottom:env(safe-area-inset-bottom);
   box-shadow:0 0 0 1px rgba(23,38,73,.05), 0 -1px 2px -1px rgba(23,38,73,.08), 0 -6px 18px rgba(23,38,73,.08); }
 .dock.dragging { transition:none; }
@@ -23,21 +37,19 @@ button[disabled] { opacity:.55; }
 .grip-bar { width:44px; height:4px; border-radius:2px; background:#d3dae7; }
 .grip-row { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 16px; box-sizing:border-box; }
 .grip-hint { flex:1; min-width:0; font-size:12px; color:#6b7891; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.grip-action { flex:none; font-size:12px; color:#8a97ad; }
+.grip-action { flex:none; font-size:12px; color:#25408f; font-weight:600; }
+.grip-feedback { flex:none; display:flex; align-items:center; min-height:40px; margin:-8px 0; padding:0 4px; color:#25408f; font-size:12px; }
 /* 可点的展开/收起按钮：视觉轻，触控仍 >= 40px */
-.grip-btn { flex:none; display:inline-flex; align-items:center; gap:4px; min-height:40px; padding:0 6px; margin:-8px -6px -8px 0; border-radius:10px; }
-.grip-chev { font-size:13px; line-height:1; color:#8a97ad; transition:transform .2s ease-out; }
+.grip-btn,.peek-go { flex:none; display:flex; align-items:center; justify-content:center; box-sizing:border-box; width:72px; min-height:40px; height:40px; border-radius:10px; }
+.grip-btn { gap:3px; padding:0 4px; margin:-8px 0; background:#edf1fa; }
+.grip-chev { font-size:13px; line-height:1; color:#25408f; transition:transform .2s ease-out; }
 .grip-chev.up { transform:rotate(180deg); }
 /* 收起态 */
-.peek { display:flex; flex-direction:column; gap:12px; padding:8px 16px 16px; }
-.peek-input { display:flex; align-items:center; height:40px; padding:0 12px; border:1px solid #a8b9dc; border-radius:10px; font-size:14px; color:#8a97ad; background:#fff; }
-.peek-actions { display:flex; gap:12px; }
-.peek-actions button { flex:1; min-height:44px; }
-.recent { flex:none; padding:0 16px 10px; }
-.recent-row { display:flex; align-items:center; gap:8px; }
-.recent-label { flex:none; font-size:12px; color:#8a97ad; }
-.recent-chip { flex:none; min-height:32px; padding:0 10px; border:0; border-radius:16px; font-size:12px; color:#36507a; background:#f2f6fb; line-height:32px; }
-.recent-chip:active { background:#e4edf9; }
+/* 收起态压成一行：地图多出约 50px，搜索和路线入口仍然直接可达 */
+.peek { display:flex; flex-direction:column; gap:4px; padding:2px 16px 14px; }
+.peek-row { display:flex; align-items:center; gap:8px; }
+.peek-input { flex:1; min-width:0; display:flex; align-items:center; box-sizing:border-box; height:40px; padding:0 12px; border:1px solid #a8b9dc; border-radius:10px; font-size:14px; color:#8a97ad; background:#fff; }
+.peek-go { padding:0 6px; font-size:13px; line-height:1; }
 /* 固定高度：切「校园/找地点/步行路线」时面板高度不变，画布尺寸就不会跳，避免闪一下 */
 .panel-scroll { box-sizing:border-box; height:clamp(150px,29vh,218px); }
 .finder { display:flex; flex-direction:column; box-sizing:border-box; height:100%; min-height:0; padding:0 16px 10px; }
@@ -54,12 +66,31 @@ button[disabled] { opacity:.55; }
 .finder-item text { display:block; }
 .finder-item .meta { font-size:11px; }
 .finder-empty { display:block; padding:10px 0; }
-.gesture-note { font-size:12px; min-width:0; color:#52617b; line-height:1.3; }
+/* 进度文字浮在地图左上角，避免和悬浮工具条挤在一起 */
+.gesture-note { position:absolute; left:12px; top:10px; z-index:2; max-width:190px; font-size:12px; min-width:0; color:#52617b; line-height:1.3; padding:5px 10px; border-radius:10px; background:rgba(255,255,255,.92); }
 canvas { width:100%; height:100%; display:block; }
-.map-toolbar { flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 12px; background:#fff; }
+/* 工具条放在顶部标题栏右侧，地图区完整留给 3D 画布 */
 .tool-group { display:flex; align-items:center; flex:none; min-width:0; padding:2rpx; background:#edf1f8; border-radius:13rpx; }
-.tool-group button { min-width:44px; min-height:40px; padding:4px 8px; font-size:14px; border-radius:11rpx; background:transparent; }
-.tool-group .scale { font-size:24px; line-height:1; }
+/* 四个按钮等宽、内容 flex 居中，符号与文字共用一条视觉中线，不再基线错位 */
+.tool-group button { display:flex; align-items:center; justify-content:center; width:36px; min-width:36px; min-height:36px; padding:0 2px; font-size:12px; line-height:1; border-radius:11rpx; background:transparent; white-space:nowrap; }
+/* 视角按钮带状态文案（快 2× / 慢 ½×）时缩到 10px，避免撑宽按钮破坏等宽对齐 */
+.tool-group button.view-toggle { font-size:11px; letter-spacing:-.3px; }
+/* 环游方向键：只在环游时出现，与其它工具键同宽，符号略大更好点 */
+.tool-group button.orbit-dir { font-size:17px; line-height:1; color:#25408f; }
+.tool-group button.on { background:#25408f; color:#fff; font-weight:600; }
+/* 地名已隐藏时按钮变淡，提示当前状态 */
+.tool-group button.off { color:#a7b2c6; }
+.tool-group .scale { font-size:19px; line-height:1; }
+/* 视角预设：整条盖住校区切换条（高度对齐 .campus-bar 的 40px），读起来像"切了一排档位"，
+   而不是把校区按钮切掉一半。位置用 top:100% 贴住标题栏下沿。 */
+.view-menu { position:absolute; left:0; right:0; top:100%; z-index:9; display:flex; align-items:center; gap:6px;
+  padding:4px 16px; box-sizing:border-box; background:#fff; border-radius:0 0 12px 12px;
+  box-shadow:0 6px 20px rgba(23,38,73,.16), 0 1px 0 rgba(23,38,73,.06); animation:menuIn .14s ease-out both; }
+.view-label { flex:1; min-width:0; font-size:12px; color:#6b7891; }
+.view-menu button { flex:none; display:flex; align-items:center; justify-content:center; min-width:46px; min-height:32px;
+  padding:0 8px; font-size:12px; line-height:1; border-radius:9px; background:#f1f4fa; color:#52617b; }
+.view-menu button.on { background:#25408f; color:#fff; font-weight:600; }
+@keyframes menuIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
 .panel { flex:none; box-sizing:border-box; max-height:100%; overflow-y:auto; padding:10px 16px 12px; background:#fff; }
 .panel text { display:block; }
 .heading { margin:4rpx 0 6rpx; font-size:35rpx; font-weight:700; }
@@ -69,6 +100,8 @@ canvas { width:100%; height:100%; display:block; }
 .row { justify-content:space-between; margin-top:7rpx; }
 .row button { flex-shrink:0; }
 .route-actions button { flex:1; }
+/* 导览播放中保持高亮，和「下一步」的主按钮样式区分 */
+.guide-play.playing { background:#dcebe4; color:#184d3e; font-weight:700; box-shadow:inset 0 0 0 1px #225d4b; }
 .route-top { display:flex; align-items:center; justify-content:space-between; gap:6px; }
 .route-top .meta { flex:1; min-width:0; line-height:1.35; word-break:break-word; }
 .route-link { flex:none; background:transparent; color:#25408f; font-weight:550; padding:4px 6px; min-height:40px; font-size:13px; }
@@ -98,7 +131,7 @@ canvas { width:100%; height:100%; display:block; }
   }
 @media (orientation:landscape) and (min-width:540px) {
   .header { min-height:34px; padding:2px 12px; }
-  .emblem { width:23px; height:23px; }
+  .emblem { width:23px; height:23px; font-size:10px; }
   .brand-name { font-size:15px; }
   .campus-bar { padding:0 12px 4px; }
   .campuses button { min-height:32px; font-size:13px; padding:2px 8px; }
@@ -110,13 +143,18 @@ canvas { width:100%; height:100%; display:block; }
   .panel .meta,.panel .tip,.panel .desc { font-size:12px; }
   .panel .heading,.panel .direction { font-size:15px; }
   .panel .tag { font-size:11px; }
-    .map-toolbar { padding:2px 8px; }
   .tool-group button { min-height:36px; }
 }
 
 /* 分类入口：横向可滑，两端用负边距贴齐列表的共享边缘 */
 .chips { flex:none; height:40px; margin:0 -16px 8px; }
 .chips-row { display:flex; align-items:center; gap:8px; padding:0 16px; height:40px; }
+/* 最近浏览：嵌在结果列表顶部，随列表滚动，不额外占用可视高度 */
+.recent-inline { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:4px 0 9px; }
+.recent-label { flex:none; font-size:12px; color:#6b7891; }
+.recent-clear { flex:none; min-height:24px; padding:0 8px; font-size:11px; color:#8d98ad; background:transparent; }
+.recent-chip { flex:none; max-width:40vw; min-height:28px; padding:0 10px; border-radius:14px; border:1px solid #dbe3f2;
+  background:#fff; color:#25408f; font-size:12px; line-height:26px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .chip { flex:none; min-height:32px; padding:0 12px; border-radius:16px; border:0;
   background:#f1f4fa; color:#52617b; font-size:13px; line-height:32px; }
 .chip.on { background:#25408f; color:#fff; font-weight:600; }
@@ -132,17 +170,18 @@ canvas { width:100%; height:100%; display:block; }
 .place-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
 .place-title { min-width:0; }
 .place-name { display:block; font-size:19px; line-height:1.3; font-weight:700; color:#172649; }
-.place-cat { display:block; margin-top:2px; font-size:12px; color:#7a879f; }
+.place-cat { font-size:12px; color:#7a879f; }
+/* 类别色点：呼应地图上该建筑的标识色，一眼分辨类型 */
+.place-meta { display:flex; align-items:center; gap:6px; margin-top:3px; }
+.place-dot { flex:none; width:8px; height:8px; border-radius:4px; }
+.place-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.place-tag { padding:3px 9px; border-radius:8px; background:#f1f4fa; color:#52617b; font-size:12px; line-height:1.5; }
 .icon-btn { flex:none; display:flex; align-items:center; justify-content:center; width:32px; height:32px;
   border-radius:16px; background:#f1f4fa; color:#52617b; font-size:13px; line-height:1; }
 .place-body { flex:0 1 auto; max-height:32vh; margin-top:8px; }
 .place-desc { font-size:14px; line-height:1.65; color:#41506a; }
 .place-actions { display:flex; gap:12px; margin-top:12px; }
 .place-actions button { flex:1; min-height:44px; }
-/* 工具栏压成一条，按钮靠右 */
-.map-toolbar { padding:4px 12px; }
-.map-toolbar .tool-group { margin-left:auto; }
-
 /* 自动高度的抽屉：内容短就收，步骤多时封顶滚动 */
 .dock-auto { max-height:62%; }
 .dock-auto .panel { max-height:none; overflow-y:auto; }

@@ -192,7 +192,7 @@ function walkingDirections(route,to) {
     const turn = Math.abs(change) < 0.52 ? '' : change < 0 ? '左转，' : '右转，';
     const roadLabel = roadName ? '沿' + roadName : '';
     const meters = Math.max(1,Math.round(distance/(distance < 15 ? 1 : 5))*(distance < 15 ? 1 : 5));
-    legs.push({text:turn+roadLabel+'向'+direction+'走约 '+meters+' 米',from,to:last});
+    legs.push({text:turn+roadLabel+'向'+direction+'走约 '+meters+' 米',from,to:last,dist:distance});
     previousAngle = angle;
   }
   for (let i=1; i<route.points.length; i++) {
@@ -216,7 +216,7 @@ function walkingDirections(route,to) {
   const arrival = to.mapPin ? '到达你在'+to.mapPin.edge.name+'标记的终点' :
     to.detail?.arrival || (to.approachName ? '到达'+to.approachName+'入口附近，'+to.name+'与其相连' : '到达'+to.name+'附近的步道入口');
   const last = route.points.length-1;
-  legs.push({text:arrival,from:last,to:last});
+  legs.push({text:arrival,from:last,to:last,dist:0});
   return legs;
 }
 

@@ -5,7 +5,6 @@
 用法：  python3 src/build.py
 输出：  校园3D.html（双击即可打开，无需联网、无需服务器）
 """
-import base64
 import csv
 import json
 import pathlib
@@ -15,7 +14,6 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 SRC = ROOT / "src"
 VENDOR = ROOT / "vendor"
-EMBLEM = ROOT / "assets" / "aufe-emblem.png"
 OUT = ROOT / "校园3D.html"
 
 CAMPUS_MAP = {"西校区": "west", "东校区": "east"}
@@ -85,11 +83,9 @@ def main():
     three = (VENDOR / "three.min.js").read_text(encoding="utf-8")
     orbit = (VENDOR / "OrbitControls.js").read_text(encoding="utf-8")
     data_js = build_data_js()
-    emblem = "data:image/png;base64," + base64.b64encode(EMBLEM.read_bytes()).decode("ascii")
 
     html = template
     html = html.replace("/*__CSS__*/", css)
-    html = html.replace("/*__EMBLEM__*/", emblem)
     html = html.replace("/*__VENDOR_THREE__*/", js_safe(three))
     html = html.replace("/*__VENDOR_ORBIT__*/", js_safe(orbit))
     html = html.replace("/*__DATA__*/", js_safe(data_js))

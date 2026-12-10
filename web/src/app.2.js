@@ -835,6 +835,15 @@ function addFlat(b, parent) {
   if (b.detail?.courts) { tex = markedCourtsTexture(b.detail.courts, w, d); y = 0.063; }
   else if (cat === '田径场') { tex = trackTexture(); y = 0.05; }
   else if (cat === '足球场') { tex = pitchTexture(); y = 0.05; }
+  else if (cat === '草坪') {
+    // 纯草坪：割草条纹平铺，不放任何场地划线与球门。
+    const base = lawnTexture();
+    tex = base.clone();
+    tex.needsUpdate = true;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(Math.max(1, w / 16), Math.max(1, d / 16));
+    y = 0.038;
+  }
   else if (cat === '篮球场') { tex = courtTexture('basketball'); y = 0.05; }
   else if (cat === '排球场') { tex = courtTexture('volleyball'); y = 0.05; }
   else if (cat === '网球场') { tex = courtTexture('tennis'); y = 0.05; }

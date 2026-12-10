@@ -16,6 +16,16 @@ function addBaseGround() {
 }
 
 function addGround(campus, group) {
+  // 校园外圈先铺一层远景地景，避免校区轮廓外大片空白；范围给足，边缘落到天景色上不显边。
+  const span = Math.max(campus.size[0], campus.size[1]) * 9;
+  const skirt = new THREE.Mesh(
+    new THREE.PlaneGeometry(span, span),
+    new THREE.MeshLambertMaterial({ map: surroundTexture(campus.ground || '#71984f') })
+  );
+  skirt.rotation.x = -Math.PI / 2;
+  skirt.position.y = 0.004;
+  group.add(skirt);
+
   const tex = grassTexture(campus.ground || '#71984f').clone();
   tex.needsUpdate = true;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -1060,41 +1070,64 @@ function addFlag(campus, group) {
 }
 
 /* ===== [S5] 标签缩放、远近分级与可见性 ===== */
-function updateLabels(textureBudget) {
+function labelRank(b, sel) {
+  // 冲突时留谁：选中 > 主要地标 > 宿舍 > 其他
+  if (sel && sel.id === b.id) return 0;
+  if (['图书馆', '教学楼', '校门', '食堂', '体育馆', '礼堂', '操场', '田径场', '湖', '广场'].includes(b.cat)) return 1;
+  if (b.cat === '宿舍') return 2;
+  return 3;
+}
+
+function updateLabels(textureBudget, viewW, viewH) {
   const labels = state.groups[state.campusId]?.userData.labels;
   if (!labels) return false;
   const cp = camera.position;
   const pixel = new THREE.Vector3();
+  const W = viewW || 390, H = viewH || 700;
+  const tanHalf = Math.tan((camera.fov || 44) * Math.PI / 360) || 0.4;
+  const sel = state.selected;
+  const cand = [];
   let more = false;
+  // 第一轮：按距离/视锥筛出候选，并算优先级
   for (const it of labels) {
-    const sp = it.sprite;
-    const b = it.b;
+    const sp = it.sprite, b = it.b;
     const d = cp.distanceTo(sp.position);
-    // 远近分级：远景只保留主要建筑名称，避免标签拥挤
     let show = state.labelsOn;
     if (b.cat === '宿舍' || b.cat === '其他') show = show && d < 380;
     else if (b.cat === '校门') show = show && d < 1000;
-    const sel = state.selected;
     if (d < 62 && (!sel || sel.id !== b.id)) show = false;
     pixel.copy(sp.position).project(camera);
     show = show && pixel.z < 1 && pixel.z > -1 && Math.abs(pixel.x) < 1.16 && Math.abs(pixel.y) < 1.16;
-    if (show && !sp.material.map) {
-      if (textureBudget <= 0) {
-        more = true;
-        sp.visible = false;
-        continue;
-      }
-      textureBudget--;
-      sp.material.map = labelTexture(b.name, b.cat, b.accent).texture;
-      sp.material.needsUpdate = true;
-    }
-    sp.visible = show;
-    if (!show) continue;
+    if (!show) { sp.visible = false; sp.userData.pick = null; continue; }
+    cand.push({ it, sp, b, d, nx: pixel.x, ny: pixel.y, rank: labelRank(b, sel) });
+  }
+  // 重要的先占位，后面的撞上就让路
+  cand.sort((a, b) => a.rank - b.rank || a.d - b.d);
+  const placed = [];
+  for (const c of cand) {
+    const { sp, it, b, d } = c;
     const k = clamp(d / 170, 0.82, 2.25);
     const img = sp.material.map && sp.material.map.image;
     const aspect = img ? img.width / img.height : 2.6;
     const h = it.baseScale * k;
+    // 屏幕像素尺寸：透视投影下 scale/(2 d tan(fov/2)) 即屏高占比
+    const pxH = (h / (2 * d * tanHalf)) * H;
+    const pxW = Math.max(pxH * aspect, 24);
+    const cx = (c.nx * 0.5 + 0.5) * W, cy = (0.5 - c.ny * 0.5) * H;
+    const rect = { l: cx - pxW / 2 - 3, r: cx + pxW / 2 + 3, t: cy - pxH / 2 - 2, m: cy + pxH / 2 + 2, rank: c.rank };
+    const hit = placed.find(p => rect.l < p.r && rect.r > p.l && rect.t < p.m && rect.m > p.t);
+    if (hit && hit.rank <= c.rank) { sp.visible = false; sp.userData.pick = null; continue; }
+    if (!sp.material.map) {
+      if (textureBudget <= 0) { more = true; sp.visible = false; continue; }
+      textureBudget--;
+      sp.material.map = labelTexture(b.name, b.cat, b.accent).texture;
+      sp.material.needsUpdate = true;
+    }
+    sp.visible = true;
     if (Math.abs(h - sp.scale.y) > 0.015) sp.scale.set(h * aspect, h, 1);
+    // 记录屏幕矩形：点名字也算点到这栋楼，手指不用抠到楼体边缘
+    sp.userData.pick = rect;
+    placed.push(rect);
   }
   return more;
 }

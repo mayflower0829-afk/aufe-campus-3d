@@ -1,0 +1,13 @@
+page { background:#f5f7fb; color:#172649; }
+.feedback-page { padding:20px 16px; }
+.feedback-card { box-sizing:border-box; max-width:480px; margin:0 auto; padding:18px; border:1px solid #e2e8f2; border-radius:14px; background:#fff; }
+.feedback-title { display:block; font-size:17px; font-weight:650; }
+.feedback-campus { display:block; margin-top:5px; color:#25408f; font-size:13px; }
+.feedback-hint { display:block; margin-top:12px; color:#53617b; font-size:14px; line-height:1.55; }
+.feedback-action { display:flex; align-items:center; justify-content:center; min-height:44px; margin:16px 0 0; border-radius:9px; background:#25408f; color:#fff; font-size:15px; }
+.feedback-action::after { border:0; }
+.contact-card { margin-top:12px; }
+.contact-row { display:flex; align-items:center; gap:10px; margin-top:10px; }
+.contact-channel { flex:none; width:32px; color:#53617b; font-size:13px; }
+.contact-value { flex:1; min-width:0; overflow-wrap:anywhere; font-size:15px; }
+.contact-hint { display:block; margin-top:10px; color:#53617b; font-size:12px; }

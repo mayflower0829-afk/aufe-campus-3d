@@ -1,11 +1,15 @@
 """从校园源工程同步数据、路网和程序化三维模型。"""
+import argparse
 import importlib.util
 import json
 from pathlib import Path
-import sys
 from mobile_model import optimize
 
-root = Path(sys.argv[1]).resolve()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("web", type=Path, help="网页源工程目录")
+parser.add_argument("--data-only", action="store_true", help="只同步数据，保留小程序的独立模型和路网代码")
+args = parser.parse_args()
+root = args.web.resolve()
 lib = Path(__file__).resolve().parents[1] / 'miniprogram/lib'
 def section(text, start, stop):
     return text[text.index(start):text.index(stop, text.index(start))]
@@ -16,6 +20,8 @@ build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)
 data = json.loads(build.build_data_js().split('=', 1)[1].strip().rstrip(';'))
 save('data.js', 'module.exports='+json.dumps(data, ensure_ascii=False,separators=(',',':'))+';\n')
+if args.data_only:
+    raise SystemExit(0)
 three = (root/'vendor/three.min.js').read_text()
 # 原生环境无 window。此处允许尚未绑定浏览器动画上下文时释放渲染器。
 three = three.replace('stop:function(){t.cancelAnimationFrame(i),e=!1}',
