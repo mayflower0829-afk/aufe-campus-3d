@@ -466,6 +466,22 @@ class CampusView{
     }
     this.draw();
   }
+  focusSelection(b){
+    this.cancelTween();
+    this.stopOrbit();
+    this.framing=null;
+    this.centerProjection();
+    const from={pitch:this.pitch,distance:this.distance,tx:this.target.x,ty:this.target.y,tz:this.target.z};
+    const span=Math.max(b.w/Math.min(1,this.camera.aspect),b.d,b.h);
+    this.target.set(b.x,Math.min(b.h/2,16),b.z);
+    this.distance=Math.min(from.distance,Math.max(210,span*3.4));
+    this.limitCamera();
+    const to={pitch:this.pitch,distance:this.distance,tx:this.target.x,ty:this.target.y,tz:this.target.z};
+    this.target.set(from.tx,from.ty,from.tz);
+    this.distance=from.distance;
+    this.tween={from,to,start:Date.now(),ms:260};
+    this.stepTween();
+  }
   clearRoute(){release(this.overlay);this.overlay=null;}
   showRoute(route){
     this.clearRoute();this.overlay=this.model.showWalkingRoute(route,this.model.group);

@@ -28,7 +28,7 @@ python3 src/build.py
 
 ```sh
 python3 wechat/tools/sync.py web --data-only
-python3 wechat/tools/pack_web.py web/校园3D.html wechat/miniprogram/lib/web-archive.js
+python3 wechat/tools/pack_web.py web/校园3D.html wechat/miniprogram/pages/web-download/web-archive.js
 ```
 
 小程序的渲染、交互和路线实现维护在 `wechat/miniprogram/`。

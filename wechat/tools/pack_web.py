@@ -10,7 +10,7 @@ import zipfile
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html", type=Path, help="built offline 校园3D.html")
-    parser.add_argument("output", type=Path, help="destination lib/web-archive.js")
+    parser.add_argument("output", type=Path, help="destination web-archive.js")
     args = parser.parse_args()
 
     archive = io.BytesIO()

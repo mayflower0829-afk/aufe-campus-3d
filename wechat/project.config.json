@@ -1,1 +1,1 @@
-{"description":"安徽财经大学双校区离线 3D 导览","projectname":"aufe-campus-3d","appid":"touristappid","compileType":"miniprogram","miniprogramRoot":"miniprogram/","setting":{"es6":true,"minified":true,"postcss":true,"minifyWXML":true}}
+{"description":"安徽财经大学双校区离线 3D 导览","projectname":"aufe-campus-3d","appid":"touristappid","compileType":"miniprogram","miniprogramRoot":"miniprogram/","setting":{"es6":true,"minified":true,"postcss":true,"minifyWXML":true,"minifyWXSS":true}}

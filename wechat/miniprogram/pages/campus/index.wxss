@@ -1,5 +1,3 @@
-/* 信息卡三按钮：分享收窄，主操作保持主色 */
-.place-actions .share-place { flex:0 0 60px; padding:0 6px; }
 /* 搜索结果的类别色点：与地图标签、信息卡使用同一套类别色 */
 .finder-line { display:flex; align-items:center; gap:8px; min-width:0; }
 .result-dot { flex:none; width:8px; height:8px; border-radius:4px; }
@@ -13,7 +11,7 @@ button[disabled] { opacity:.55; }
 .primary,.campuses .active { background:#25408f; color:#fff; }
 .header { position:relative; flex:none; display:flex; justify-content:flex-start; align-items:center; gap:12rpx; min-height:70rpx; padding:6rpx 16px; box-sizing:border-box; background:#fff; }
 .header .tool-group { margin-left:auto; }
-.emblem { flex:none; display:flex; align-items:center; justify-content:center; width:53rpx; height:53rpx; border-radius:12rpx; background:#25408f; color:#fff; font-size:20rpx; font-weight:700; }
+.emblem { flex:none; width:53rpx; height:53rpx; }
 .brand-name { flex:0 1 auto; min-width:0; font-size:31rpx; line-height:1.25; letter-spacing:1rpx; font-weight:650; color:#25408f; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .campuses,.row,.endpoints,.picker-row { display:flex; align-items:center; gap:10rpx; }
 .campus-bar { flex:none; display:flex; align-items:center; gap:8px; padding:0 16px 8px; background:#fff; }
@@ -112,7 +110,9 @@ canvas { width:100%; height:100%; display:block; }
 .picks { flex:1; min-width:0; }
 .panel .tag { display:inline-block; margin-right:10rpx; padding:2rpx 8rpx; border-radius:7rpx; background:#25408f; color:#fff; font-size:22rpx; }
 .panel .last { background:#d0161b; }
-.picker-row .endpoint { flex:1; min-width:0; text-align:left; font-size:26rpx; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.picker-row .endpoint { display:flex; align-items:center; flex:1; min-width:0; text-align:left; font-size:26rpx; }
+.endpoint .tag { flex:none; }
+.endpoint-name { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .picker-row+.picker-row { margin-top:7rpx; }
 .picker-row button { flex-shrink:0; font-size:23rpx; }
 .step-list { margin-top:9rpx; }
@@ -128,10 +128,45 @@ canvas { width:100%; height:100%; display:block; }
 
 @media (max-width:355px) {
   .gesture-note { max-width:112px; font-size:11px; }
+  .header { gap:6px; padding-right:12px; padding-left:12px; }
+  .brand-name { font-size:12px; letter-spacing:0; }
+  .tool-group button { width:32px; min-width:32px; }
+}
+
+@media (orientation:portrait) {
+  #panel-route { max-height:none; overflow:visible; }
+  #panel-route .endpoints,
+  #panel-route .picker-row { gap:8px; }
+  #panel-route .picker-row button,
+  #panel-route .endpoints > button {
+    display:flex; align-items:center; justify-content:center; min-height:44px;
+    padding:0 9px; border-radius:9px; font-size:13px; line-height:1.4; white-space:nowrap;
   }
+  #panel-route .picker-row .endpoint { justify-content:flex-start; padding:0 8px; font-size:14px; }
+  #panel-route .endpoint .tag { margin-right:7px; padding:2px 5px; font-size:12px; }
+  .route-guide-scroll { height:clamp(190px,31vh,228px); }
+  #panel-route .route-top .meta { font-size:12px; }
+  #panel-route .instruction {
+    align-items:flex-start; gap:8px; padding:10px 12px;
+    border-radius:10px; background:#edf2fa;
+  }
+  #panel-route .instruction .direction {
+    order:-1; flex:1; min-width:0; font-size:16px; line-height:1.4; color:#172649;
+  }
+  #panel-route .progress {
+    background:#fff; padding:3px 5px; line-height:16px; white-space:nowrap;
+  }
+  #panel-route .route-actions { gap:8px; }
+  #panel-route .route-actions button {
+    display:flex; align-items:center; justify-content:center;
+    flex:1 1 0; min-width:0; min-height:44px; padding:0 4px;
+    border-radius:9px; font-size:13px; line-height:20px; white-space:nowrap;
+  }
+  #panel-route .route-secondary .route-link { color:#52617b; }
+}
 @media (orientation:landscape) and (min-width:540px) {
   .header { min-height:34px; padding:2px 12px; }
-  .emblem { width:23px; height:23px; font-size:10px; }
+  .emblem { width:23px; height:23px; }
   .brand-name { font-size:15px; }
   .campus-bar { padding:0 12px 4px; }
   .campuses button { min-height:32px; font-size:13px; padding:2px 8px; }
@@ -165,23 +200,31 @@ canvas { width:100%; height:100%; display:block; }
 @keyframes sheetIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
 .peek,.finder,.panel { animation:sheetIn .18s ease-out both; }
 
-/* 楼栋介绍卡：标题层级 + 描述可滚 + 操作固定底部 */
-.panel-place { display:flex; flex-direction:column; }
-.place-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-.place-title { min-width:0; }
-.place-name { display:block; font-size:19px; line-height:1.3; font-weight:700; color:#172649; }
-.place-cat { font-size:12px; color:#7a879f; }
-/* 类别色点：呼应地图上该建筑的标识色，一眼分辨类型 */
-.place-meta { display:flex; align-items:center; gap:6px; margin-top:3px; }
-.place-dot { flex:none; width:8px; height:8px; border-radius:4px; }
-.place-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
-.place-tag { padding:3px 9px; border-radius:8px; background:#f1f4fa; color:#52617b; font-size:12px; line-height:1.5; }
-.icon-btn { flex:none; display:flex; align-items:center; justify-content:center; width:32px; height:32px;
-  border-radius:16px; background:#f1f4fa; color:#52617b; font-size:13px; line-height:1; }
-.place-body { flex:0 1 auto; max-height:32vh; margin-top:8px; }
-.place-desc { font-size:14px; line-height:1.65; color:#41506a; }
-.place-actions { display:flex; gap:12px; margin-top:12px; }
-.place-actions button { flex:1; min-height:44px; }
+/* 详情只滚动正文。标题与操作区共享左右边距，关闭和导航一直可见。 */
+.dock.dock-detail { display:flex; flex-direction:column; }
+.place-card { display:flex; flex-direction:column; gap:10px; min-height:0; padding:0 16px 12px; }
+.place-grip { display:flex; align-items:center; justify-content:center; height:24px; flex:none; margin:0 -16px -6px; }
+.place-head { display:flex; align-items:flex-start; gap:8px; flex:none; }
+.place-title { flex:1; min-width:0; padding-top:2px; }
+.place-name { display:block; font-size:19px; line-height:1.28; font-weight:700; color:#172649; overflow-wrap:anywhere; }
+.place-meta { display:flex; align-items:center; gap:6px; margin-top:4px; }
+.place-cat { font-size:12px; line-height:16px; color:#65728a; }
+.place-dot { flex:none; width:7px; height:7px; border-radius:50%; }
+.place-close { display:flex; align-items:center; justify-content:center; flex:none; width:44px; min-height:44px; height:44px; padding:0; background:transparent; border-radius:12px; }
+.place-close-icon { display:flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:50%; background:#edf1fa; color:#52617b; font-size:22px; line-height:1; }
+.place-body { flex:0 1 auto; min-height:0; max-height:clamp(64px,19vh,120px); }
+.place-desc { display:block; font-size:14px; line-height:1.55; color:#41506a; overflow-wrap:anywhere; }
+.place-tags { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+.place-tag { padding:2px 7px; border-radius:6px; background:#f1f4fa; color:#52617b; font-size:12px; line-height:1.5; }
+.place-actions { display:flex; flex:none; align-items:stretch; gap:8px; }
+.place-actions button { display:flex; align-items:center; justify-content:center; flex:1 1 0; min-width:0; min-height:44px; height:44px; padding:0 4px; border-radius:10px; font-size:14px; line-height:20px; white-space:nowrap; }
+.place-actions button text { display:block; line-height:20px; }
+.place-actions .share-place { background:#f1f4fa; }
+@media (orientation:landscape) and (min-width:540px) {
+  .place-card { gap:8px; padding:0 12px 10px; }
+  .place-grip { margin-right:-12px; margin-left:-12px; }
+  .place-actions button { font-size:13px; }
+}
 /* 自动高度的抽屉：内容短就收，步骤多时封顶滚动 */
 .dock-auto { max-height:62%; }
 .dock-auto .panel { max-height:none; overflow-y:auto; }

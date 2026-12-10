@@ -24,7 +24,7 @@ Page({
     this.setData({ busy: true, note: '' });
     wx.getFileSystemManager().writeFile({
       filePath: this.filePath,
-      data: require('../../lib/web-archive'),
+      data: require('./web-archive'),
       encoding: 'base64',
       success: () => {
         if (!this.closed) this.setData({ ready: true, busy: false });

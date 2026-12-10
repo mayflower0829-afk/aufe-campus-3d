@@ -1,7 +1,6 @@
 {
   "pages": [
     "pages/campus/index",
-    "pages/web-download/index",
     "pages/map-feedback/index"
   ],
   "window": {
@@ -10,5 +9,14 @@
     "navigationBarTextStyle": "white",
     "backgroundColor": "#f5f7fb"
   },
-  "sitemapLocation": "sitemap.json"
+  "sitemapLocation": "sitemap.json",
+  "subPackages": [
+    {
+      "root": "pages/web-download",
+      "pages": [
+        "index"
+      ]
+    }
+  ],
+  "lazyCodeLoading": "requiredComponents"
 }

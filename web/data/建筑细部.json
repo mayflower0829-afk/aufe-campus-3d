@@ -3269,16 +3269,24 @@
     }
   },
   "W12": {
-    "courts": [
-      [
-        "marked",
-        "marked"
-      ],
-      [
-        "marked",
-        "marked"
-      ]
-    ]
+    "courtFixtures": true,
+    "courts": [["volleyball"], ["volleyball"]],
+    "entrance": {"side": "-x", "anchor": [-7.5, 0]}
+  },
+  "W23": {
+    "shape": "circle",
+    "flag": true
+  },
+  "W114": {
+    "courtFixtures": true,
+    "courtRowSpacing": 18,
+    "courts": [["badminton", "badminton"], ["badminton", "badminton"]],
+    "entrance": {"side": "-z"}
+  },
+  "W115": {
+    "courtFixtures": true,
+    "courts": [["basketball", "basketball"], ["basketball", "basketball"]],
+    "entrance": {"side": "+x"}
   },
   "W53": {
     "courts": [

@@ -1,16 +1,24 @@
 <view class="feedback-page">
-  <view class="feedback-card">
-    <text class="feedback-title">校园地图更新</text>
-    <text wx:if="{{campusName}}" class="feedback-campus">当前查看 · {{campusName}}</text>
-    <text class="feedback-hint">发现新楼、楼名变化、道路封闭或校门出入口有调整？填写建议时，请写明校区、楼名或附近地标，以及现场的实际变化。</text>
-    <button class="feedback-action" open-type="feedback">填写地图建议</button>
-  </view>
-  <view wx:if="{{developerContacts.length}}" class="feedback-card contact-card">
-    <text class="feedback-title">开发者联系方式</text>
-    <view wx:for="{{developerContacts}}" wx:key="label" class="contact-row">
-      <text class="contact-channel">{{item.label}}</text>
-      <text class="contact-value" user-select="{{true}}">{{item.value}}</text>
+  <view class="feedback-layout">
+    <view class="feedback-card">
+      <view class="feedback-heading">
+        <text class="feedback-title">一起补地图</text>
+        <text wx:if="{{campusName}}" class="feedback-campus" aria-label="当前查看 {{campusName}}">{{campusName}}</text>
+      </view>
+      <text class="feedback-intro">东西校区还有一些地方没标全。如果你发现教室、楼栋或道路标得不准，或者知道漏标的宿舍、快递驿站、充电点，欢迎告诉我。</text>
+      <text class="feedback-note">写上校区和附近地标，就能帮我核对。方便的话，也欢迎拍一张门牌或入口照片，或者在地图截图上圈出位置。谢谢你帮忙！</text>
+      <text class="feedback-signature">—— 开发者，安财龙湖西校区 24 届学生</text>
+      <button class="feedback-action" open-type="feedback" hover-class="feedback-action-pressed"><text>填写地图建议</text></button>
     </view>
-    <text class="contact-hint">长按账号可复制</text>
+    <view wx:if="{{developerContacts.length}}" class="feedback-card contact-card">
+      <view class="feedback-heading contact-heading">
+        <text class="contact-title">发照片给开发者</text>
+        <text class="contact-hint">长按账号可复制</text>
+      </view>
+      <view wx:for="{{developerContacts}}" wx:key="label" class="contact-row">
+        <text class="contact-channel">{{item.label}}</text>
+        <text class="contact-value" user-select="{{true}}">{{item.value}}</text>
+      </view>
+    </view>
   </view>
 </view>

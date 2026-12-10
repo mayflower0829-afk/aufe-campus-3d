@@ -1,6 +1,6 @@
 <view class="page">
   <view class="header">
-    <text class="emblem" aria-hidden="true">3D</text>
+    <image class="emblem" src="/assets/aufe-emblem.png" mode="aspectFit" aria-label="校徽"/>
     <text class="brand-name">泥彩校园地图</text>
     <view class="tool-group" aria-label="地图视角">
       <button class="scale" data-ratio="0.769230769" disabled="{{!!status}}" bindtap="zoomMap" aria-label="缩小地图">−</button>
@@ -31,11 +31,11 @@
         <text wx:if="{{status}}" class="gesture-note">{{status}}</text>
       </view>
     </view>
-    <view id="dock" class="dock {{mode==='map'&&!pickSide&&!selected?'dock-idle':''}} {{dragging?'dragging':''}} {{autoHeight?'dock-auto':''}}" style="height:{{autoHeight?'auto':dockHeight+'px'}}">
-      <view class="grip" bindtouchstart="sheetStart" catchtouchmove="sheetMove" bindtouchend="sheetEnd" bindtouchcancel="sheetEnd">
+    <view id="dock" class="dock {{mode==='map'&&!pickSide&&!selected?'dock-idle':''}} {{mode==='map'&&selected?'dock-detail':''}} {{dragging?'dragging':''}} {{autoHeight?'dock-auto':''}}" style="height:{{autoHeight?'auto':dockHeight+'px'}}">
+      <view wx:if="{{mode!=='map'||!selected}}" class="grip" bindtouchstart="sheetStart" catchtouchmove="sheetMove" bindtouchend="sheetEnd" bindtouchcancel="sheetEnd">
         <view class="grip-bar"></view>
         <view class="grip-row">
-          <text class="grip-hint">{{dragHint||sheetHint}}</text>
+          <text class="grip-hint">{{dragHint||(mode==='route'&&!routeSide?'步行路线':sheetHint)}}</text>
           <navigator wx:if="{{mode==='map'&&!pickSide&&!selected}}" class="grip-feedback" url="/pages/map-feedback/index?campus={{campus}}" data-grip="btn">地图建议</navigator>
           <view class="grip-btn" data-grip="btn" catchtap="sheetToggle">
             <text class="grip-action">{{dockMini?'展开面板':(mode==='map'&&!pickSide&&!selected?'展开':'收起')}}</text>
@@ -52,7 +52,7 @@
         <button wx:elif="{{!query}}" class="finder-action" bindtap="toggleFinderScope">{{allCampuses?'只看本校区':'查看两校区'}}</button>
       </view>
       <view class="finder-input">
-        <input placeholder="输入楼名、别名或编号" value="{{routeSide ? routeQuery : query}}" focus="{{finderFocus}}" bindinput="finderInput" bindblur="finderBlur" confirm-type="search"/>
+        <input placeholder="输入楼名，如通慧楼101" value="{{routeSide ? routeQuery : query}}" focus="{{finderFocus}}" bindinput="finderInput" bindblur="finderBlur" confirm-type="search"/>
         <button wx:if="{{routeSide ? routeQuery : query}}" class="finder-action" bindtap="clearFinder">清除</button>
       </view>
     </view>
@@ -72,40 +72,42 @@
         <view class="finder-line"><view class="result-dot" style="background:{{item.accent||'#b6503c'}}"></view><text>{{item.name}}</text></view>
         <text class="meta">{{item.sub}}</text>
       </button>
-      <text wx:if="{{routeSide ? !routeTotal : !searchTotal}}" class="tip finder-empty">没有匹配地点，可以换个楼名或编号。</text>
+      <text wx:if="{{routeSide ? !routeTotal : !searchTotal}}" class="tip finder-empty">{{routeSide?'本校区没有匹配地点。':'没有匹配地点。找教室时，试试输入楼名和门牌号。'}}</text>
     </scroll-view>
   </view>
-  <scroll-view wx:else id="panel-scroll" class="panel-scroll" scroll-y scroll-into-view="{{'panel-'+(mode==='route'&&expanded?'steps':mode)}}" hidden="{{mode==='map'&&!pickSide&&!selected}}">
-    <view wx:if="{{mode==='map'}}" id="panel-map" class="panel panel-place" hidden="{{!pickSide&&!selected}}">
-      <view wx:if="{{pickSide}}" class="row">
+  <view wx:elif="{{mode==='map'&&selected}}" id="place-card" class="place-card" aria-label="地点详情">
+    <view class="place-grip" bindtouchstart="sheetStart" catchtouchmove="sheetMove" bindtouchend="sheetEnd" bindtouchcancel="cancelCardSwipe">
+      <view class="grip-bar"></view>
+    </view>
+    <view class="place-head">
+      <view class="place-title">
+        <text class="place-name">{{selected.name}}</text>
+        <view class="place-meta">
+          <view class="place-dot" style="background:{{selected.accent}}"></view>
+          <text class="place-cat">{{selected.cat}} · {{selected.id}}</text>
+        </view>
+      </view>
+      <button class="place-close" catchtap="closeCard" aria-label="关闭地点详情"><text class="place-close-icon">×</text></button>
+    </view>
+    <scroll-view wx:if="{{selected.desc||selected.tags.length}}" class="place-body" scroll-y scroll-into-view="{{'place-start-'+selected.id}}">
+      <view id="{{'place-start-'+selected.id}}"></view>
+      <text wx:if="{{selected.desc}}" class="place-desc">{{selected.desc}}</text>
+      <view wx:if="{{selected.tags.length}}" class="place-tags">
+        <text wx:for="{{selected.tags}}" wx:key="*this" class="place-tag">{{item}}</text>
+      </view>
+    </scroll-view>
+    <view class="place-actions">
+      <button class="share-place" open-type="share" aria-label="分享这栋楼"><text>分享</text></button>
+      <button bindtap="fromCard" data-side="origin"><text>从这里出发</text></button>
+      <button class="primary" bindtap="fromCard" data-side="end"><text>导航到这</text></button>
+    </view>
+  </view>
+  <scroll-view wx:else id="panel-scroll" class="panel-scroll {{mode==='route'&&turns.length&&!expanded&&!editRoute?'route-guide-scroll':''}}" scroll-y scroll-into-view="{{'panel-'+(mode==='route'&&expanded?'steps':mode)}}" hidden="{{mode==='map'&&!pickSide}}">
+    <view wx:if="{{mode==='map'}}" id="panel-map" class="panel" hidden="{{!pickSide}}">
+      <view class="row">
         <text class="tip">{{hint || (pickSide==='origin'?'点选起点的道路或楼栋':'点选终点的道路或楼栋')}}</text>
         <button bindtap="cancelPick">取消</button>
       </view>
-      <block wx:elif="{{selected}}">
-        <view class="route-top">
-          <view class="place-head">
-            <view class="place-title">
-              <text class="place-name">{{selected.name}}</text>
-              <view class="place-meta">
-                <view class="place-dot" style="background:{{selected.accent}}"></view>
-                <text class="place-cat">{{selected.cat}} · {{selected.id}}</text>
-              </view>
-            </view>
-            <view class="icon-btn" catchtap="closeCard" aria-label="关闭介绍">✕</view>
-          </view>
-        </view>
-        <scroll-view class="place-body" scroll-y>
-          <text class="place-desc">{{selected.desc}}</text>
-          <view wx:if="{{selected.tags.length}}" class="place-tags">
-            <text wx:for="{{selected.tags}}" wx:key="*this" class="place-tag">{{item}}</text>
-          </view>
-        </scroll-view>
-        <view class="place-actions">
-          <button class="share-place" open-type="share" aria-label="分享这栋楼">分享</button>
-          <button bindtap="fromCard" data-side="origin">从这里出发</button>
-          <button class="primary" bindtap="fromCard" data-side="end">导航到这</button>
-        </view>
-      </block>
     </view>
   <view wx:else id="panel-route" class="panel">
     <block wx:if="{{!turns.length||editRoute}}">
@@ -116,11 +118,11 @@
       <view class="endpoints">
         <view class="picks">
           <view class="picker-row">
-            <button class="endpoint" data-side="origin" bindtap="openEndpoint"><text class="tag">起</text>{{origin?options[origin]:'搜索起点'}}</button>
+            <button class="endpoint" data-side="origin" bindtap="openEndpoint"><text class="tag">起</text><text class="endpoint-name">{{origin?options[origin]:'搜索起点'}}</text></button>
             <button wx:if="{{!status}}" bindtap="pickStart" aria-label="在地图上选择起点">点地图</button>
           </view>
           <view class="picker-row">
-            <button class="endpoint" data-side="end" bindtap="openEndpoint"><text class="tag last">终</text>{{end?options[end]:'搜索终点'}}</button>
+            <button class="endpoint" data-side="end" bindtap="openEndpoint"><text class="tag last">终</text><text class="endpoint-name">{{end?options[end]:'搜索终点'}}</text></button>
             <button wx:if="{{!status}}" bindtap="pickEnd" aria-label="在地图上选择终点">点地图</button>
           </view>
         </view>
@@ -146,10 +148,10 @@
         <text class="progress">{{step+1}} / {{turns.length}}</text>
         <text class="direction">{{turns[step]}}</text>
       </view>
-      <view class="row route-actions">
-        <button disabled="{{step===0}}" bindtap="advance" data-dir="-1">上一步</button>
-        <button class="guide-play {{playing?'playing':''}}" bindtap="togglePlay">{{playing?'暂停导览':'自动导览'}}</button>
-        <button class="primary" bindtap="nextStep">{{step+1===turns.length?'完成':'下一步'}}</button>
+      <view class="row route-actions route-main-actions">
+        <button disabled="{{step===0}}" bindtap="advance" data-dir="-1"><text>上一步</text></button>
+        <button class="guide-play {{playing?'playing':''}}" bindtap="togglePlay"><text>{{playing?'暂停导览':'模拟导览'}}</text></button>
+        <button class="primary" bindtap="nextStep"><text>{{step+1===turns.length?'完成':'下一步'}}</text></button>
       </view>
       <view class="row route-actions route-secondary">
         <button class="route-link" bindtap="showAll">全部步骤</button>
@@ -161,7 +163,7 @@
     </scroll-view>
   <view class="peek" hidden="{{!(mode==='map'&&!pickSide&&!selected)||dockMini}}" bindtouchstart="sheetStart" catchtouchmove="sheetMove" bindtouchend="sheetEnd" bindtouchcancel="sheetEnd">
     <view class="peek-row">
-      <view class="peek-input" bindtap="openSearch"><text>搜索楼名、别名或编号</text></view>
+      <view class="peek-input" bindtap="openSearch"><text>搜索楼名或教室</text></view>
       <button class="peek-go primary" bindtap="openRoute">路线</button>
     </view>
     <text wx:if="{{gestureTip}}" class="peek-tip">{{gestureTip}}</text>

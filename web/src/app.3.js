@@ -1044,9 +1044,7 @@ function addLamps(campus, group) {
 }
 
 /* 旗杆与旗帜 */
-function addFlag(campus, group) {
-  const plaza = currentCampusBuildings(campus.id).filter(b => b.cat === '广场')[0];
-  if (!plaza) return;
+function addFlag(plaza, group) {
   const x = plaza.x, z = plaza.z;
   const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.6, 3.2), MAT.stone);
   base.position.set(x, 0.3, z);
@@ -1153,12 +1151,12 @@ function buildCampus(campus) {
   addGround(campus, g);
   addRoads(campus, g);
   const buildings = currentCampusBuildings(campus.id);
-  const flagBuilding = buildings.filter(b => b.cat === '广场')[0];
+  const flagBuilding = buildings.find(b => b.detail?.flag) || buildings.find(b => b.cat === '广场');
   const meshOffset = state.pickMeshes.length, labelOffset = state.labels.length;
   buildings.forEach(b => {
     try {
       if (b.detail && b.detail.parts && b.detail.parts.length) addDetailBuilding(b, g);
-      else if (FLAT_TYPES[b.cat]) addFlat(b, g);
+      else if (FLAT_TYPES[b.cat] || b.detail?.courts) addFlat(b, g);
       else if (b.cat === '校门') addGate(b, g, campus);
       else if (b.cat === '雕塑') addSculpture(b, g);
       else addBoxBuilding(b, g);
@@ -1171,7 +1169,7 @@ function buildCampus(campus) {
   addWall(campus, g);
   addTrees(campus, g);
   addLamps(campus, g);
-  if (flagBuilding) addFlag(campus, g);
+  if (flagBuilding) addFlag(flagBuilding, g);
   scene.add(g);
   state.groups[campus.id] = g;
   return g;

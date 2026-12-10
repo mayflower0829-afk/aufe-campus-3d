@@ -1260,24 +1260,82 @@ function pavilionRoofGeometry(radius, height) {
   return geometry;
 }
 
+function courtSlots(layout, width, depth, scale = 1, fixtures = false, spacing) {
+  const cellWidth = width / Math.max(...layout.map(row => row.length));
+  const cellDepth = depth / layout.length;
+  const rowSpacing = spacing > 0 ? spacing * scale : cellDepth;
+  return layout.flatMap((row, rowIndex) => row.flatMap((kind, columnIndex) => {
+    if (!kind) return [];
+    const basketball = kind === 'basketball';
+    const availableWidth = cellWidth * (basketball ? 0.87 : 0.71);
+    const availableDepth = cellDepth * (fixtures && basketball ? 0.93 : 0.86);
+    let w = Math.min(availableWidth, ({badminton: 6.1, volleyball: 9}[kind] || Infinity) * scale);
+    let d = Math.min(availableDepth, ({badminton: 13.4, volleyball: 18}[kind] || Infinity) * scale);
+    if (fixtures && basketball) {
+      const courtScale = Math.min(w / 15, d / 28, scale);
+      w = 15 * courtScale;
+      d = 28 * courtScale;
+    }
+    return [{kind, x: (columnIndex + 0.5) * cellWidth - width / 2,
+      z: (rowIndex - (layout.length - 1) / 2) * rowSpacing, w, d}];
+  }));
+}
+
+/* 按球场的宽和长缩放标准标线，保留校园场地的实际建模尺寸。 */
+function paintBasketballMarkings(ctx, x, z, w, d) {
+  ctx.save();
+  ctx.translate(x + w / 2, z);
+  ctx.scale(w / 15, d / 28);
+  ctx.lineWidth = 0.065;
+  ctx.beginPath();
+  ctx.arc(0, 14, 1.8, 0, 2 * Math.PI);
+  ctx.stroke();
+  for (const direction of [1, -1]) {
+    ctx.save();
+    if (direction < 0) ctx.translate(0, 28);
+    ctx.scale(1, direction);
+    ctx.fillStyle = '#697b74';
+    ctx.fillRect(-2.45, 0, 4.9, 5.8);
+    ctx.strokeRect(-2.45, 0, 4.9, 5.8);
+    ctx.beginPath();
+    ctx.arc(0, 5.8, 1.8, 0, Math.PI);
+    ctx.stroke();
+
+    const basketZ = 1.575, radius = 6.75, cornerX = 6.6;
+    const angle = Math.acos(cornerX / radius);
+    const cornerZ = basketZ + radius * Math.sin(angle);
+    ctx.beginPath();
+    ctx.moveTo(cornerX, 0);
+    ctx.lineTo(cornerX, cornerZ);
+    ctx.arc(0, basketZ, radius, angle, Math.PI - angle);
+    ctx.lineTo(-cornerX, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 /* 按实地场地逐排绘制标线，留空的格子只保留场地铺面。 */
-function markedCourtsTexture(layout, width, depth) {
+function markedCourtsTexture(layout, width, depth, fixtures, spacing) {
   const scale = 1024 / Math.max(width, depth);
   const canvas = makeCanvas(Math.round(width * scale), Math.round(depth * scale));
   const ctx = canvas.getContext('2d');
-  const columns = Math.max(...layout.map(row => row.length));
-  const cellWidth = canvas.width / columns;
-  const cellHeight = canvas.height / layout.length;
-  ctx.fillStyle = '#b8867e';
+  ctx.fillStyle = fixtures ? '#93968d' : '#b8867e';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  layout.forEach((row, rowIndex) => row.forEach((kind, columnIndex) => {
-    if (!kind) return;
+  const surfaceColors = fixtures
+    ? {basketball: '#506f63', volleyball: '#60756c', badminton: '#526d79'}
+    : {basketball: '#5c8e6e', volleyball: '#4e8b86', badminton: '#547d98'};
+  for (const slot of courtSlots(layout, canvas.width, canvas.height, scale, fixtures, spacing)) {
+    const {kind, w, d: h} = slot;
     const basketball = kind === 'basketball';
-    const w = cellWidth * (basketball ? 0.87 : 0.71);
-    const h = cellHeight * 0.86;
-    const x = (columnIndex + 0.5) * cellWidth - w / 2;
-    const z = (rowIndex + 0.5) * cellHeight - h / 2;
-    ctx.fillStyle = basketball ? '#5c8e6e' : '#719a72';
+    const x = slot.x + canvas.width / 2 - w / 2;
+    const z = slot.z + canvas.height / 2 - h / 2;
+    if (fixtures) {
+      const margin = scale * (basketball ? 0.5 : 0.6);
+      ctx.fillStyle = '#68756d';
+      ctx.fillRect(x - margin, z - margin, w + 2 * margin, h + 2 * margin);
+    }
+    ctx.fillStyle = surfaceColors[kind] || '#719a72';
     ctx.strokeStyle = '#f4efdf';
     ctx.lineWidth = Math.max(1, scale * 0.085);
     ctx.fillRect(x, z, w, h);
@@ -1286,7 +1344,9 @@ function markedCourtsTexture(layout, width, depth) {
     ctx.moveTo(x, z + h / 2);
     ctx.lineTo(x + w, z + h / 2);
     ctx.stroke();
-    if (basketball) {
+    if (basketball && fixtures) {
+      paintBasketballMarkings(ctx, x, z, w, h);
+    } else if (basketball) {
       ctx.beginPath();
       ctx.arc(x + w / 2, z + h / 2, Math.min(w, h) * 0.13, 0, Math.PI * 2);
       ctx.stroke();
@@ -1298,6 +1358,19 @@ function markedCourtsTexture(layout, width, depth) {
           0, end > 0 ? Math.PI : 0, end > 0 ? 2 * Math.PI : Math.PI);
         ctx.stroke();
       }
+    } else if (kind === 'volleyball') {
+      ctx.fillStyle = ctx.strokeStyle;
+      for (const offset of [1 / 3, 2 / 3]) ctx.fillRect(x, z + h * offset, w, ctx.lineWidth);
+    } else if (kind === 'badminton') {
+      ctx.fillStyle = ctx.strokeStyle;
+      const singles = 5.18 / 6.1;
+      const longService = 0.76 / 13.4, shortService = 0.5 - 1.98 / 13.4;
+      ctx.strokeRect(x + w * (1 - singles) / 2, z, w * singles, h);
+      for (const offset of [longService, shortService, 1 - shortService, 1 - longService]) {
+        ctx.fillRect(x, z + h * offset, w, ctx.lineWidth);
+      }
+      ctx.fillRect(x + w / 2, z, ctx.lineWidth, h * shortService);
+      ctx.fillRect(x + w / 2, z + h * (1 - shortService), ctx.lineWidth, h * shortService);
     } else {
       ctx.strokeRect(x + w * 0.13, z + h * 0.21, w * 0.74, h * 0.58);
       ctx.beginPath();
@@ -1305,8 +1378,131 @@ function markedCourtsTexture(layout, width, depth) {
       ctx.lineTo(x + w / 2, z + h * 0.79);
       ctx.stroke();
     }
-  }));
+  }
+  if (fixtures) {
+    const random = mulberry32(71);
+    for (let i = 0; i < 4800; i++) {
+      ctx.fillStyle = random() < 0.55 ? 'rgba(0,0,0,.045)' : 'rgba(255,255,255,.055)';
+      ctx.fillRect(random() * canvas.width, random() * canvas.height, 2, 2);
+    }
+  }
   return canvasTexture(canvas, [1, 1]);
+}
+
+function addCourtFixtures(group, layout, width, depth, spacing) {
+  const frame = new THREE.MeshLambertMaterial({color: '#52606a'});
+  const rim = new THREE.MeshLambertMaterial({color: '#cd6638'});
+  const poleGeometry = new THREE.BoxGeometry(0.15, 3.3, 0.15);
+  const armGeometry = new THREE.BoxGeometry(0.12, 0.12, 1);
+  const boardGeometry = new THREE.PlaneGeometry(1.8, 1.05);
+  const rimGeometry = new THREE.TorusGeometry(0.24, 0.035, 6, 14);
+  function addMesh(parent, geometry, material, x, y, z) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  }
+  function addLines(name, vertices, color) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({color}));
+    lines.name = name;
+    group.add(lines);
+  }
+  const courts = courtSlots(layout, width, depth, 1, true, spacing);
+  const netLine = new THREE.LineBasicMaterial({color: '#ddd8c8'});
+  const basketNet = [];
+  for (let i = 0; i < 12; i++) {
+    const angle = i * Math.PI / 6;
+    for (const offset of [-Math.PI / 12, Math.PI / 12]) {
+      basketNet.push(Math.cos(angle) * 0.22, 0, Math.sin(angle) * 0.22,
+        Math.cos(angle + offset) * 0.135, -0.39, Math.sin(angle + offset) * 0.135);
+    }
+  }
+  const basketNetGeometry = new THREE.BufferGeometry();
+  basketNetGeometry.setAttribute('position', new THREE.Float32BufferAttribute(basketNet, 3));
+  let board;
+  const netPostGeometry = new THREE.CylinderGeometry(0.055, 0.055, 1, 6);
+  for (const {kind, x, z, w, d} of courts) {
+    if (kind === 'basketball') {
+      if (!board) {
+        const canvas = makeCanvas(128, 76);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#e6e8e3';
+        ctx.fillRect(0, 0, 128, 76);
+        ctx.strokeStyle = '#476062';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(1.5, 1.5, 125, 73);
+        ctx.strokeRect(43, 35, 42, 31);
+        board = new THREE.MeshLambertMaterial({map: canvasTexture(canvas, [1, 1]), side: THREE.DoubleSide});
+      }
+      for (const end of [-1, 1]) {
+        const basket = new THREE.Group();
+        basket.name = '篮筐';
+        const baseline = z + end * d / 2;
+        const poleZ = baseline + end * 0.55;
+        const rimZ = baseline - end * 1.575 * d / 28;
+        const boardZ = rimZ + end * 0.38;
+        addMesh(basket, poleGeometry, frame, x, 1.65, poleZ);
+        addMesh(basket, armGeometry, frame, x, 3.24, (poleZ + boardZ) / 2).scale.z = Math.abs(poleZ - boardZ);
+        addMesh(basket, boardGeometry, board, x, 3.52, boardZ);
+        addMesh(basket, rimGeometry, rim, x, 3.05, rimZ).rotation.x = Math.PI / 2;
+        const net = new THREE.LineSegments(basketNetGeometry, netLine);
+        net.position.set(x, 3.05, rimZ);
+        basket.add(net);
+        group.add(basket);
+      }
+      continue;
+    }
+    const volleyball = kind === 'volleyball';
+    if (!volleyball && kind !== 'badminton') continue;
+    const top = volleyball ? 2.43 : 1.55;
+    const bottom = top - (volleyball ? 0.95 : 0.72);
+    const left = x - w / 2, right = x + w / 2;
+    for (const postX of [left, right]) addMesh(group, netPostGeometry, frame, postX, top / 2, z).scale.y = top;
+    const net = [];
+    for (const y of [bottom, (top + bottom) / 2, top]) net.push(left, y, z, right, y, z);
+    for (let nx = left + 0.32; nx < right; nx += 0.32) net.push(nx, bottom, z, nx, top, z);
+    addLines(volleyball ? '排球网' : '羽毛球网', net, '#eee9d5');
+  }
+
+  const volleyballCourts = courts.filter(slot => slot.kind === 'volleyball');
+  if (!volleyballCourts.length) return;
+  // 围栏沿排球场组的外边界布置，场地之间留空，从西侧步道进入。
+  const fence = [];
+  const posts = new Map();
+  const clearance = 3;
+  const x0 = Math.min(...volleyballCourts.map(slot => slot.x - slot.w / 2)) - clearance;
+  const x1 = Math.max(...volleyballCourts.map(slot => slot.x + slot.w / 2)) + clearance;
+  const z0 = Math.min(...volleyballCourts.map(slot => slot.z - slot.d / 2)) - clearance;
+  const z1 = Math.max(...volleyballCourts.map(slot => slot.z + slot.d / 2)) + clearance;
+  const gateZ = (z0 + z1) / 2;
+  function fencePanel(ax, az, bx, bz) {
+    for (const y of [0.2, 0.9, 1.6, 2.3, 3]) fence.push(ax, y, az, bx, y, bz);
+    const divisions = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.55);
+    for (let i = 0; i <= divisions; i++) {
+      const px = ax + (bx - ax) * i / divisions, pz = az + (bz - az) * i / divisions;
+      fence.push(px, 0.2, pz, px, 3, pz);
+    }
+    const bays = Math.ceil(Math.hypot(bx - ax, bz - az) / 3);
+    for (let i = 0; i <= bays; i++) {
+      const x = ax + (bx - ax) * i / bays, z = az + (bz - az) * i / bays;
+      posts.set(`${x}:${z}`, [x, z]);
+    }
+  }
+  fencePanel(x0, z0, x1, z0);
+  fencePanel(x0, z1, x1, z1);
+  fencePanel(x1, z0, x1, z1);
+  fencePanel(x0, z0, x0, gateZ - 0.9);
+  fencePanel(x0, gateZ + 0.9, x0, z1);
+  addLines('排球场围栏', fence, '#354e49');
+  const fencePostGeometry = new THREE.BoxGeometry(0.105, 3, 0.105);
+  const fencePostMaterial = new THREE.MeshLambertMaterial({color: '#375348'});
+  const fencePosts = new THREE.InstancedMesh(fencePostGeometry, fencePostMaterial, posts.size);
+  const matrix = new THREE.Matrix4();
+  let i = 0;
+  for (const [x, z] of posts.values()) fencePosts.setMatrixAt(i++, matrix.makeTranslation(x, 1.5, z));
+  group.add(fencePosts);
 }
 
 /* 校园雕塑：白色石雕读书坐像 + 红褐砖基座 + 圆形花坛（对照图书馆南广场雪景近景） */
@@ -1417,7 +1613,11 @@ function addFlat(b, parent) {
   const cat = b.cat;
   const shapedLake = cat === '湖' && b.detail && b.detail.lake;
   const garden = cat === '公园' && b.detail?.garden;
-  if (b.detail?.courts) { tex = markedCourtsTexture(b.detail.courts, w, d); y = 0.063; }
+  const circular = cat === '广场' && b.detail?.shape === 'circle';
+  if (b.detail?.courts) {
+    tex = markedCourtsTexture(b.detail.courts, w, d, b.detail.courtFixtures, b.detail.courtRowSpacing);
+    y = 0.063;
+  }
   else if (cat === '田径场') { tex = trackTexture(); y = 0.05; }
   else if (cat === '足球场') { tex = pitchTexture(); y = 0.05; }
   else if (cat === '篮球场') { tex = courtTexture('basketball'); y = 0.05; }
@@ -1446,6 +1646,8 @@ function addFlat(b, parent) {
       geo = new THREE.ShapeGeometry(shape);
       const uv = geo.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i)/w + 0.5, uv.getY(i)/d + 0.5);
+    } else if (circular) {
+      geo = new THREE.CircleGeometry(Math.min(w, d) / 2, 48);
     } else {
       geo = new THREE.PlaneGeometry(w, d);
     }
@@ -1460,6 +1662,7 @@ function addFlat(b, parent) {
       state.pickMeshes.push(mesh);
     }
   }
+  if (b.detail?.courts && b.detail.courtFixtures) addCourtFixtures(g, b.detail.courts, w, d, b.detail.courtRowSpacing);
   if (cat === '湖' && !shapedLake) {
     // 荷叶与岸边景石
     const lotusGeo = new THREE.CircleGeometry(0.95, 7);
@@ -1553,7 +1756,7 @@ function addFlat(b, parent) {
   }
   // 拾取透明平面
   if (!shapedLake && !garden) {
-    const pickGeo = new THREE.PlaneGeometry(w, d);
+    const pickGeo = circular ? new THREE.CircleGeometry(Math.min(w, d) / 2, 48) : new THREE.PlaneGeometry(w, d);
     pickGeo.rotateX(-Math.PI / 2);
     const pick = new THREE.Mesh(pickGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
     pick.position.y = 0.12;
@@ -2847,9 +3050,7 @@ function addLamps(campus, group) {
 }
 
 /* 旗杆与旗帜 */
-function addFlag(campus, group) {
-  const plaza = currentCampusBuildings(campus.id).filter(b => b.cat === '广场')[0];
-  if (!plaza) return;
+function addFlag(plaza, group) {
   const x = plaza.x, z = plaza.z;
   const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.6, 3.2), MAT.stone);
   base.position.set(x, 0.3, z);
@@ -2999,7 +3200,7 @@ function* buildCampus() {
   for (const b of prioritized) {
     try {
       if (b.detail && b.detail.parts && b.detail.parts.length) addDetailBuilding(b, group);
-      else if (FLAT_TYPES[b.cat]) addFlat(b, group);
+      else if (FLAT_TYPES[b.cat] || b.detail?.courts) addFlat(b, group);
       else if (b.cat === '校门') addGate(b, group, campus);
       else if (b.cat === '雕塑') addSculpture(b, group);
       else addBoxBuilding(b, group);
@@ -3013,8 +3214,8 @@ function* buildCampus() {
   addTrees(campus, group);
   yield;
   addLamps(campus, group);
-  const flagBuilding = buildings.find(b => b.cat === '广场');
-  if (flagBuilding) addFlag(campus, group);
+  const flagBuilding = buildings.find(b => b.detail?.flag) || buildings.find(b => b.cat === '广场');
+  if (flagBuilding) addFlag(flagBuilding, group);
 }
 
 return {group,state,updateLabels,showWalkingRoute,setSelected,build:buildCampus()};
