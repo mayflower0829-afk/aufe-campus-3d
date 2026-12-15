@@ -332,11 +332,13 @@ class CampusView{
     if(animating&&!this.nightTimer){
       this.nightTimer=setTimeout(()=>{this.nightTimer=null;this.queueDraw();},40);
     }
-    if(remaining&&!this.loading)this.scheduleLabelFill(Math.max(24,(this.gestureUntil||0)-Date.now()));
+    if(remaining&&!this.loading)this.scheduleLabelFill(Math.max(0,(this.gestureUntil||0)-Date.now()));
   }
   // 标签贴图分批补齐：每批只算标签、不渲染，全部补完再重绘一次。
   // 原来的做法是每批都整屏重绘（实测 8 批 = 8 次渲染、约 490ms 才补完），
   // 中间那些帧画面并没有别的变化，纯属白渲染。
+  // 批间隔取 0：单批仍只做 3 张贴图（保证不出现长卡顿），但不再空等 24ms，
+  // 实测补齐耗时约 250ms → 60ms（见 probe-labelfill）。
   scheduleLabelFill(delay){
     if(this.labelTimer!=null)return;
     this.labelTimer=setTimeout(()=>{
@@ -344,7 +346,7 @@ class CampusView{
       if(!this.model||this.loading)return;
       // 手势与巡航期间标签必须冻结（见 draw 的 holdLabels），不能在这里自己算
       if(this.walkMotion||Date.now()<(this.gestureUntil||0)){this.queueDraw();return;}
-      if(this.model.updateLabels(3,this.width,this.height,false))this.scheduleLabelFill(24);
+      if(this.model.updateLabels(3,this.width,this.height,false))this.scheduleLabelFill(0);
       else this.queueDraw();
     },delay);
   }
