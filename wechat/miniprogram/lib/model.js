@@ -2556,12 +2556,22 @@ function foliageGeometry(clusters, seed) {
 /* 树木（实例化）：行道树 + 公园/湖畔树丛 + 灌木花丛 */
 function addTrees(campus, group) {
   const buildings = currentCampusBuildings(campus.id);
-  const roads = (campus.roads || []).map(r => ({
-    pts: roadPoints(r), w: r.width || 6, surface: r.surface,
-    shoulder: r.surface ? 0 : (r.walkWidth ?? 2.4),
-    treeSpacing: Number.isFinite(r.treeSpacing) && r.treeSpacing >= 4 ? r.treeSpacing : 0,
-    treeSide: r.treeSide === -1 || r.treeSide === 1 ? r.treeSide : 0
-  }));
+  // 每个候选点都要和全部楼做避让，旋转量预先算好，热循环里不再反复 trig
+  const rotCos = buildings.map(b => Math.cos(deg(b.rot || 0)));
+  const rotSin = buildings.map(b => Math.sin(deg(b.rot || 0)));
+  // 外接半径粗筛：旋转后的楼体 + 各类 pad/入口带都在这个半径内，远处楼不用算三角和投影
+  const boxR = buildings.map(b => b._waterRings ? Math.max(b.w, b.d) + 60 : Math.hypot(b.w || 0, b.d || 0) / 2 + 12);
+  const roads = (campus.roads || []).map(r => {
+    const pts = roadPoints(r);
+    let l = Infinity, rr = -Infinity, n = Infinity, s = -Infinity;
+    for (const [px, pz] of pts) { if (px < l) l = px; if (px > rr) rr = px; if (pz < n) n = pz; if (pz > s) s = pz; }
+    return {
+      pts, box: [l, rr, n, s], w: r.width || 6, surface: r.surface,
+      shoulder: r.surface ? 0 : (r.walkWidth ?? 2.4),
+      treeSpacing: Number.isFinite(r.treeSpacing) && r.treeSpacing >= 4 ? r.treeSpacing : 0,
+      treeSide: r.treeSide === -1 || r.treeSide === 1 ? r.treeSide : 0
+    };
+  });
   const halfW = campus.size[0] / 2 - 6, halfD = campus.size[1] / 2 - 6;
   const rnd = mulberry32(hashStr(campus.id) + 23);
 
@@ -2589,12 +2599,14 @@ function addTrees(campus, group) {
   function insideBuilding(x, z, pad) {
     for (let i = 0; i < buildings.length; i++) {
       const b = buildings[i];
+      const bx = x - b.x, bz = z - b.z;
+      if (Math.abs(bx) > boxR[i] || Math.abs(bz) > boxR[i]) continue;
       if (b._waterRings) {
         if (shapedLakeContains(b, x, z)) return true;
         const crossing = b.detail.lake.crossing;
         if (crossing) {
-          const angle = deg(b.rot || 0), c = Math.cos(angle), s = Math.sin(angle);
-          const dx = x - b.x, dz = z - b.z;
+          const c = rotCos[i], s = rotSin[i];
+          const dx = bx, dz = bz;
           if (distToSeg(c * dx + s * dz, c * dz - s * dx, crossing.start, crossing.end) < crossing.width / 2 + 4) return true;
         }
         continue;
@@ -2602,8 +2614,8 @@ function addTrees(campus, group) {
       if (b.cat === '公园') continue;
       const p = (b.cat === '雕塑' ? 8.0 : (pad == null ? 3.0 : pad));
       const ex = b.w / 2 + p, ez = b.d / 2 + p;
-      const dx = x - b.x, dz = z - b.z;
-      const angle = deg(b.rot || 0), c = Math.cos(angle), s = Math.sin(angle);
+      const dx = bx, dz = bz;
+      const c = rotCos[i], s = rotSin[i];
       const localX = c * dx + s * dz, localZ = c * dz - s * dx;
       // 校门中部的通行带与门前斑马线留空。
       if (b.cat === '校门' && Math.abs(localX) < b.w / 2 + 2 && Math.abs(localZ) < b.d / 2 + 14) return true;
@@ -2628,6 +2640,8 @@ function addTrees(campus, group) {
       const rd = roads[i];
       if (rd === exceptRoad) continue;
       const clearance = rd.w / 2 + Math.max(extra ?? 1.5, rd.shoulder + 0.4);
+      const b = rd.box;
+      if (x < b[0] - clearance || x > b[1] + clearance || z < b[2] - clearance || z > b[3] + clearance) continue;
       for (let k = 0; k < rd.pts.length - 1; k++) {
         if (distToSeg(x, z, rd.pts[k], rd.pts[k + 1]) < clearance) return true;
       }
@@ -2645,17 +2659,40 @@ function addTrees(campus, group) {
     return inside;
   }
   const trees = [];
+  // 间距检查用网格哈希：原来每棵候选都要扫一遍全部已种树（O(n²)），千棵树时这是建园最慢的一步。
+  // 格子边长 >= 2 * 2.7 * 最大树尺寸，只需查相邻 3×3 格，判据与逐个比较完全等价。
+  const TREE_CELL = 10.8;
+  const treeGrid = new Map();
+  const treeKey = (x, z) => Math.floor(x / TREE_CELL) * 4096 + Math.floor(z / TREE_CELL);
+  function treeNear(x, z, size) {
+    const gx0 = Math.floor(x / TREE_CELL), gz0 = Math.floor(z / TREE_CELL);
+    for (let gx = gx0 - 1; gx <= gx0 + 1; gx++) {
+      for (let gz = gz0 - 1; gz <= gz0 + 1; gz++) {
+        const bucket = treeGrid.get(gx * 4096 + gz);
+        if (!bucket) continue;
+        for (let k = 0; k < bucket.length; k++) {
+          const t = bucket[k];
+          if ((x - t.x) ** 2 + (z - t.z) ** 2 < (2.7 * (size + t.size)) ** 2) return true;
+        }
+      }
+    }
+    return false;
+  }
   function addTree(x, z, size, type, bloom) {
     if (!insideCampus(x, z) || insideBuilding(x, z, 0.9) || nearRoad(x, z, 2.6)) return;
-    if (trees.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < (2.7 * (size + t.size)) ** 2)) return;
-    trees.push({
+    if (treeNear(x, z, size)) return;
+    const tree = {
       x, z, size, type, bloom,
       height: size * (0.84 + rnd() * 0.31),
       width: size * (0.91 + rnd() * 0.36),
       depth: size * (0.95 + rnd() * 0.28),
       yaw: rnd() * Math.PI * 2,
       tone: rnd()
-    });
+    };
+    trees.push(tree);
+    const key = treeKey(x, z);
+    const bucket = treeGrid.get(key);
+    if (bucket) bucket.push(tree); else treeGrid.set(key, [tree]);
   }
   function treeType(pineChance) {
     const choice = rnd();

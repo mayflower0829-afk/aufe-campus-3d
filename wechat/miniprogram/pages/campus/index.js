@@ -1,4 +1,5 @@
 const data=require('../../lib/data');
+const {pinyinKey}=require('../../lib/pinyin');
 const {createDemoMarker}=require('../../lib/route-demo-marker');
 const {createDemoController}=require('../../lib/route-demo-controller');
 const routing=require('../../lib/routes');
@@ -35,31 +36,50 @@ const ROUTE_PRESETS={
 };
 function inGroup(b,g){return !g.k||(g.cats?g.cats.includes(b.cat):b.cat===g.k);}
 
+const pinCache=new Map();
+function pinyinOf(b){
+  let v=pinCache.get(b.name);
+  if(v)return v;
+  v=pinyinKey(b.name);
+  pinCache.set(b.name,v);
+  return v;
+}
 function matchScore(b,q){
   const name=key(b.name),id=key(b.id);
   if(name===q||id===q)return 0;
   if(name.startsWith(q)||id.startsWith(q))return 1;
+  // 拼音检索：只对 2 位以上的字母/数字查询生效（tsg / tonghui / thl101 拆出的 thl）
+  const pin=q.length>1&&/^[a-z0-9]+$/.test(q)?pinyinOf(b):null;
+  if(pin&&(pin.full===q||pin.abbr===q))return 0;
+  if(pin&&(pin.full.startsWith(q)||pin.abbr.startsWith(q)))return 1;
   if(name.includes(q)||(b.tags||[]).some(tag=>key(tag).includes(q)))return 2;
+  if(pin&&(pin.full.includes(q)||pin.abbr.includes(q)))return 2;
   return 3;
 }
 function key(text){return String(text||'').toLowerCase().replace(/[\s、，,（）()·-]/g,'');}
 function placeQuery(query){
   const text=String(query||'').normalize('NFKC').trim().replace('通惠楼','通慧楼');
-  const scope=text.match(/^(?:龙湖)?([东西])校区?[、:\s·-]*(?=\S)/);
+  // 只输入校区名（东校区/龙湖西校区）也认：当作「列出该校区全部地点」。
+  // 整词匹配放前面：否则 "东校区" 会被上面那条前缀式子截成 "东校" + 搜索词 "区"。
+  const scope=text.match(/^(?:龙湖)?([东西])校区$/)||text.match(/^(?:龙湖)?([东西])校区?[、:\s·-]*(?=\S)/);
   const name=scope?text.slice(scope[0].length):text;
   const room=name.match(/^(.+?)[\s·:]*(?:教室\s*)?([a-z]?\d{3,4})\s*(?:教室|室)?$/i);
+  // 拼音首字母+门牌（thl101）会被拆成"th"+"l101"：字母打头的门牌再给一个"楼名带上这个字母"的备选拆法
+  const alt=room&&/^[a-z]\d/i.test(room[2])?{building:key(room[1]+room[2][0]),room:room[2].slice(1)}:null;
   return {
     q:key(name),campus:scope?(scope[1]==='东'?'east':'west'):'',
-    building:room?key(room[1]):'',room:room?room[2].toUpperCase():''
+    building:room?key(room[1]):'',room:room?room[2].toUpperCase():'',alt
   };
 }
 function matchPlace(b,query){
   if(query.campus&&b.campus!==query.campus)return {rank:3,room:''};
   const rank=matchScore(b,query.q);
   if(rank<3||!query.room||b.cat!=='教学楼')return {rank,room:''};
-  const name=key(b.name);
-  const sameBuilding=name===query.building||name.replace(/楼$/,'')===query.building;
-  return sameBuilding?{rank:2,room:query.room}:{rank:3,room:''};
+  const name=key(b.name),pin=pinyinOf(b);
+  const hit=q=>!!q&&(name===q||name.replace(/楼$/,'')===q||pin.abbr===q||pin.full===q||pin.full.replace(/lou$/,'')===q);
+  if(hit(query.building))return {rank:2,room:query.room};
+  if(query.alt&&hit(query.alt.building))return {rank:2,room:query.alt.room};
+  return {rank:3,room:''};
 }
 function places(id){return data.buildings.filter(b=>b.campus===id).sort((a,b)=>a.name.localeCompare(b.name,'zh'));}
 function gesture(touches,rect){
@@ -87,6 +107,8 @@ Page({
     }catch(err){console.warn('无法读取本机收藏');}
     // 从分享链接进来：记住目标建筑，等画布建好后自动定位
     if(options&&options.id)this.pendingShareId=options.id;
+    // 路线分享：?from=&to=，等校区就绪后直接还原并规划这条路线
+    if(options&&options.from&&options.to)this.pendingShareRoute={from:String(options.from),to:String(options.to)};
     // 记住上次的校区/夜景/视角/标签状态，下次进入直接恢复，不必每次重头开始
     let saved={};
     try{saved=wx.getStorageSync('campusViewState')||{};}catch(e){}
@@ -132,8 +154,11 @@ Page({
     wx.vibrateShort?.({type:'light'});
   },
   clearRecent(){
-    this.recentIds=[];this.persistRecent();
-    wx.vibrateShort?.({type:'light'});
+    if(!this.recentIds||!this.recentIds.length)return;
+    // 清空不可撤销：先让用户确认，取消时不动列表
+    const clear=()=>{this.recentIds=[];this.persistRecent();wx.vibrateShort?.({type:'light'});};
+    if(wx.showModal)wx.showModal({title:'清空最近浏览',content:'最近浏览记录会全部清除，确定吗？',confirmText:'清空',confirmColor:'#d0161b',cancelText:'取消',success:res=>{if(res&&res.confirm)clear();}});
+    else clear();
   },
   recordRecent(id){
     const place=byId.get(id);if(!place)return;
@@ -171,7 +196,8 @@ Page({
         this.view=new CampusView(box.node,box.width,box.height,dpr);
         this.view.labelsOn=this.data.labelsOn!==false;
         if(this.data.night)this.view.setNight(true);
-        if(this.pendingViewMode){this.view.setView(this.pendingViewMode);this.setData({viewMode:this.pendingViewMode});this.pendingViewMode=null;}
+        // 视角档位等模型就绪后再落到镜头上：此刻 view.campus 还没设，setView 会直接返回
+        if(this.pendingViewMode){this.setData({viewMode:this.pendingViewMode});this.pendingViewMode=null;}
         this.stageW=Math.round(box.width);
         this.measureStage();
         this.loadCampus(this.data.campus);
@@ -213,10 +239,19 @@ Page({
       this.setData({status:''},()=>{
         if(!current())return;
         const route=this.route;
-        this.resizeMap(()=>{if(current())this.restoreOverlay(route,false);});
+        this.resizeMap(()=>{
+          if(!current())return;
+          this.applyViewPreset();
+          this.restoreSelection();
+          this.restoreOverlay(route,false);
+        });
         if(this.pendingShareId){
           const pid=this.pendingShareId;this.pendingShareId=null;
           if(byId.has(pid))this.select(pid);
+        }
+        if(this.pendingShareRoute){
+          const r=this.pendingShareRoute;this.pendingShareRoute=null;
+          this.openSharedRoute(r.from,r.to);
         }
       });
     },err=>{if(current())this.sceneError(err);});
@@ -245,13 +280,38 @@ Page({
     }
     this.setData({status:'3D 画布暂不可用，可继续搜索和查看步行步骤'});
   },
-  // 转发给好友：若正看着某栋楼，分享后好友打开会直接定位到那栋楼
-  onShareAppMessage(){
+  // 转发/朋友圈共用的分享目标：正看着某栋楼就定位到那栋楼；否则有规划好的路线就把起终点带过去
+  shareTarget(){
     const b=this.data.selected;
-    return {
-      title: b ? (b.name+' · aufe校园地图') : 'aufe校园地图 · 龙湖校区 3D 导览',
-      path: '/pages/campus/index'+(b?'?id='+encodeURIComponent(b.id):'')
-    };
+    if(b)return {title:b.name+' · aufe校园地图',query:'id='+encodeURIComponent(b.id)};
+    const a=this.sharedRouteEnds();
+    if(a)return {title:'路线：'+a.from.name+'→'+a.to.name+' · aufe校园地图',query:'from='+encodeURIComponent(a.from.id)+'&to='+encodeURIComponent(a.to.id)};
+    return {title:'aufe校园地图 · 龙湖校区 3D 导览',query:''};
+  },
+  onShareAppMessage(){
+    const s=this.shareTarget();
+    return {title:s.title,path:'/pages/campus/index'+(s.query?'?'+s.query:'')};
+  },
+  onShareTimeline(){
+    const s=this.shareTarget();
+    return s.query?{title:s.title,query:s.query}:{title:s.title};
+  },
+  // 当前规划路线的起终点（地图选点不在 byId 里，不可分享）
+  sharedRouteEnds(){
+    if(!this.route||!this.legs||!this.legs.length)return null;
+    const all=[...this.items,...this.pinOptions];
+    const from=all[this.data.origin-1],to=all[this.data.end-1];
+    if(!from||!to||from.campus!==to.campus||!byId.has(from.id)||!byId.has(to.id))return null;
+    return {from,to};
+  },
+  // 从路线分享链接进来：切到所在校区后把起终点填回去并直接规划
+  openSharedRoute(from,to){
+    const a=byId.get(from),b=byId.get(to);
+    if(!a||!b||a.campus!==b.campus||from===to)return;
+    if(this.data.campus!==a.campus){this.pendingShareRoute={from,to};this.switchTo(a.campus);return;}
+    const fi=this.items.findIndex(x=>x.id===from),ti=this.items.findIndex(x=>x.id===to);
+    if(fi<0||ti<0)return;
+    this.setData({selected:null,origin:fi+1,end:ti+1},()=>{this.tab('route',()=>this.plan());});
   },
   // 内存警告：先释放非当前校区缓存（最大头），再把渲染分辨率降到 1x
   handleMemoryWarning(){
@@ -327,6 +387,7 @@ Page({
   },
   switchTo(id){
     if(this.data.campus===id)return;
+    this.stopFling();
     if(this.view)this.view.setOrbit(false);
     if(this.data.orbit)this.setData({orbit:0});
     this.prepare(id);if(this.view){try{this.loadCampus(id);}catch(err){this.sceneError(err);}}
@@ -387,8 +448,10 @@ Page({
           if(!dockH||dockH<150||dockH>(this.stageH||600)-160)dockH=Math.round((this.stageH||600)*0.5);
           if(this.view&&this.stageW&&this.stageH){
             const canvasH=Math.max(140,this.stageH-dockH);
-            this.view.fitTo(this.stageW,canvasH);
+            // fitTo 只改缓冲区不渲染；framing 时下面的 center+fit+draw 统一画一次
+            const changed=this.view.fitTo(this.stageW,canvasH,false);
             if(this.view.framing){this.view.centerProjection();this.view.fit();this.view.draw();}
+            else if(changed)this.view.draw();
           }
           if(typeof done==='function')done();
         });
@@ -396,8 +459,9 @@ Page({
       }
       if(this.view&&this.stageW&&this.stageH){
         const canvasH=Math.max(140,this.stageH-Math.round(target));
-        this.view.fitTo(this.stageW,canvasH);
+        const changed=this.view.fitTo(this.stageW,canvasH,false);
         if(this.view.framing){this.view.centerProjection();this.view.fit();this.view.draw();}
+        else if(changed)this.view.draw();
       }
       if(typeof done==='function')done();
     });
@@ -505,8 +569,17 @@ Page({
     }
     this.fire();
   },
-  cancelCardSwipe(){this.sheetY=null;},
+  // 卡片下滑被系统手势打断时，和正常松手一样把拖拽状态清干净：
+  // 只清 sheetY 会留下 sheetV，下一次轻点手柄会被误判成甩动
+  cancelCardSwipe(){this.sheetY=null;this.sheetPeak=0;this.sheetLast=0;this.sheetV=0;this.sheetLastT=0;},
   fire(){try{wx.vibrateShort&&wx.vibrateShort({type:'light'})}catch(err){}},
+  // 分步导览、动画巡航会持续几十秒，期间别让屏幕自动锁屏；暂停、结束、退后台都恢复
+  keepScreen(on){
+    const next=!!on;
+    if(this.keepScreenOn===next)return;
+    this.keepScreenOn=next;
+    try{wx.setKeepScreenOn&&wx.setKeepScreenOn({keepScreenOn:next});}catch(err){}
+  },
   searchData(query,allCampuses=this.data.allCampuses){
     const parsed=placeQuery(query);
     const cacheKey=this.data.campus+'|'+allCampuses+'|'+(this.data.catFilter||'')+'|'+query;
@@ -517,6 +590,10 @@ Page({
       if(parsed.q){
         places=data.buildings.map(b=>({b,...matchPlace(b,parsed)})).filter(result=>result.rank<3)
           .sort((a,b)=>a.rank-b.rank||Number(b.b.campus===this.data.campus)-Number(a.b.campus===this.data.campus));
+      }else if(parsed.campus){
+        // 只搜了校区名：列出该校区全部地点（仍受下方分类筛选约束）
+        places=data.buildings.filter(b=>b.campus===parsed.campus)
+          .sort((a,b)=>a.name.localeCompare(b.name,'zh')).map(b=>({b,room:''}));
       }else if(allCampuses&&this.data.catFilter!=='saved'){
         // 收藏分类的池子已是全量，再补另一校区会重复成两条。
         const otherCampus=this.data.campus==='west'?'east':'west';
@@ -565,6 +642,19 @@ Page({
     if(this.data.routeSide)this.typeEndpoint(e);
     else this.search(e.detail.value);
   },
+  // 键盘「搜索」键：先按确认时的输入刷新结果，再选第一条（唯一结果时就是它）
+  confirmSearch(e){
+    const value=e&&e.detail&&typeof e.detail.value==='string'?e.detail.value:null;
+    if(this.data.routeSide){
+      if(value!==null&&value!==this.data.routeQuery)this.typeEndpoint({detail:{value}});
+      const first=this.data.routeMatches[0];
+      if(first)this.applyEndpoint({currentTarget:{dataset:{index:first.index}}});
+      return;
+    }
+    if(value!==null&&value!==this.data.query)this.search(value);
+    const first=this.data.results[0];
+    if(first)this.finderChoice({currentTarget:{dataset:{id:first.id}}});
+  },
   // 失焦后复位，保证下次进入搜索时 focus 由 false→true 能再次拉起键盘
   finderBlur(){this.clearEndpointFocus();if(this.data.finderFocus)this.setData({finderFocus:false});},
   clearFinder(){
@@ -587,7 +677,10 @@ Page({
     // 带上类别色和标签，供信息卡做类型识别（色点呼应地图上的建筑类别色）
     const desc=room?`${room} 教室的位置请看楼内指引。\n${b.desc||''}`:b.desc;
     const selected={id,saved:!!this.savedPlaces?.has(id),name:b.name,desc,cat:b.cat,accent:b.accent||'#b6503c',tags:(b.tags||[]).slice(0,3)};
-    this.setData({selected,finderFocus:false},()=>{
+    const patch={selected,finderFocus:false};
+    // 列表选楼会把镜头挪到楼前（focus），不再是预设档位，档位按钮回到中性态
+    if(fromList)patch.viewMode='home';
+    this.setData(patch,()=>{
       this.tab('map',()=>{
         if(this.data.mode!=='map'||this.data.selected?.id!==id||!this.view||this.view.campus.id!==b.campus)return;
         this.view.model.state.selected=b;
@@ -691,6 +784,7 @@ Page({
         }
         // 内部 pin-0 等不是展示编号；支持用整条可见标签检索。
         if(numberedPin&&b.mapPin&&key(b.name)!==parsed.q)return {rank:3};
+        if(parsed.campus&&b.campus!==parsed.campus)return {rank:3};
         const place=b.mapPin?{name:b.name,campus:b.campus,tags:[sub,b.name+sub]}:b;
         const match=parsed.q?matchPlace(place,parsed):{rank:0,room:''};
         const rank=!parsed.campus&&parsed.q&&key(sub).includes(parsed.q)?Math.min(match.rank,2):match.rank;
@@ -762,6 +856,20 @@ Page({
       view.setDemoMarker?.(point);
     }
   },
+  // 视角档位只写进 data 不够：切校区、重进恢复、画布重建都会把镜头摆回全景，
+  // 档位按钮却还亮着。模型就绪后把当前档位真正落到镜头上，按钮与画面才一致。
+  applyViewPreset(){
+    const preset=this.data.viewMode;
+    if(!this.view||!this.view.model||!preset||preset==='home')return;
+    this.view.setView(preset);
+  },
+  // 画布重建后地点卡还开着，高亮环和标签优先级却丢了：按当前选中补回去
+  restoreSelection(){
+    const sel=this.data.selected,b=sel&&byId.get(sel.id);
+    if(!this.view||!this.view.model||!b||this.view.model.campusId!==b.campus)return;
+    this.view.model.state.selected=b;
+    this.view.model.setSelected(b);
+  },
   restoreCruiseMode(){
     if(this.walkTouch)this.cancel();
     if(this.beforeCruiseMode==null)return;
@@ -772,6 +880,7 @@ Page({
   cancelDemo(){
     this.restoreCruiseMode();
     this.demoPoint=null;
+    this.keepScreen(false);
     if(this.demo){this.demo.cancel();this.demo=null;this.view?.clearDemoMarker?.();}
     if(!this.closed&&this.data.demoState)this.setData({demoState:'',demoLabel:'',demoHint:''});
   },
@@ -796,9 +905,9 @@ Page({
   toggleDemo(){
     if(this.closed||this.pageHidden||this.data.mode!=='route'||this.data.editRoute||
        this.data.expanded||this.data.routeSide||!this.route||!this.legs.length)return;
-    if(this.demo&&this.data.demoState==='playing'){this.demo.pause();return;}
+    if(this.demo&&this.data.demoState==='playing'){this.demo.pause();this.keepScreen(false);return;}
     this.takeGuideCamera();
-    if(this.demo&&this.data.demoState==='paused'){this.demo.resume();return;}
+    if(this.demo&&this.data.demoState==='paused'){this.demo.resume();this.keepScreen(true);return;}
     this.pausePlay();
     const route=this.route, all=[...this.items,...this.pinOptions];
     const marker=createDemoMarker(route);
@@ -831,7 +940,7 @@ Page({
         else this.view?.pauseWalk?.();
         this.view?.setDemoMarker?.(point);
       }
-      else {this.view?.clearDemoMarker?.();this.restoreCruiseMode();}
+      else {this.view?.clearDemoMarker?.();this.restoreCruiseMode();this.keepScreen(false);}
       // 使用原始折线累计距离，不累加各段已四舍五入的显示值。
       let hint='';
       if(point&&this.legs[index]){
@@ -850,10 +959,13 @@ Page({
           hint=(leg.road?'沿'+leg.road:'')+'向'+leg.direction+'走约 '+gap+' 米';
         }
       }
+      // 巡航走到终点/终点附近时轻震一次，只在状态刚切换时触发
+      if((status==='complete'||status==='nearby')&&this.data.demoState!==status)this.fire();
       if(this.data.demoLabel!==label||this.data.demoHint!==hint||this.data.demoState!==status)
         this.setData({demoState:status,demoLabel:label,demoHint:hint});
     }});
     demo.start(route,all[this.data.origin-1],all[this.data.end-1]);
+    this.keepScreen(true);
   },
   togglePlay(){
     this.cancelDemo();
@@ -865,6 +977,7 @@ Page({
     this.takeGuideCamera();
     if(this.data.step>=this.legs.length-1)this.showStep(0);
     this.setData({playing:true});
+    this.keepScreen(true);
     this.schedulePlay(Math.min(1400,this.stepDelay(this.legs[this.data.step])));
   },
   schedulePlay(delay){
@@ -881,6 +994,8 @@ Page({
     const next=this.data.step+1;
     if(next>=this.legs.length){this.pausePlay();return;}
     this.showStep(next);
+    // 分步导览自动走到下一步时轻震一下：手机揣兜里也能感觉到拐弯/到站提示
+    this.fire();
     this.schedulePlay(this.stepDelay(this.legs[next]));
   },
   pausePlay(){
@@ -911,13 +1026,20 @@ Page({
     this.route=route;
     const view=this.view,scene=this.sceneToken;
     const current=()=>!this.closed&&this.route===route&&this.view===view&&this.sceneToken===scene;
-    this.setData({selected:null,editRoute:false,turns:this.legs.map(s=>s.text),summary:a.name+' → '+b.name+' · 约 '+displayMeters(route.distance)+' 米 · 步行约 '+Math.ceil(route.distance/75)+' 分钟'},()=>{
+    this.setData({selected:null,editRoute:false,viewMode:'home',turns:this.legs.map(s=>s.text),summary:a.name+' → '+b.name+' · 约 '+displayMeters(route.distance)+' 米 · 步行约 '+Math.ceil(route.distance/75)+' 分钟'},()=>{
       if(current())this.resizeMap(()=>{if(current())this.restoreOverlay(route,true);});
     });
   },
   showStep(step){if(!this.route||!Number.isInteger(step)||!this.legs[step])return;this.setData({step});if(this.view)this.view.step(this.route,this.legs[step]);},
   advance(e){this.pausePlay();this.showStep(Math.min(this.legs.length-1,Math.max(0,this.data.step+Number(e.currentTarget.dataset.dir))));},
   showAll(){this.pausePlay();this.setData({expanded:!this.data.expanded},()=>this.resizeMap());},
+  // 把摘要和全部步骤拼成纯文本发到剪贴板：不打开小程序也能看路线
+  copySteps(){
+    const turns=this.data.turns||[];
+    if(!this.route||!turns.length)return;
+    const text=[this.data.summary,...turns.map((t,i)=>(i+1)+'. '+t)].join('\n');
+    try{wx.setClipboardData&&wx.setClipboardData({data:text});}catch(err){}
+  },
   jump(e){
     const raw=e.currentTarget.dataset.index;
     const index=typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):raw;
@@ -936,6 +1058,7 @@ Page({
         if(!current()||this.data.step!==index||!this.view)return;
         this.jumpToken=null;
         this.view.frame(route.points.slice(leg.from,leg.to+1));
+        this.resetViewMode();
       });
     });
   },
@@ -944,8 +1067,10 @@ Page({
   overview(){
     this.pausePlay();
     this.stopFling();
-    if(this.view&&this.route)this.view.frame(this.route.points);
+    if(this.view&&this.route){this.view.frame(this.route.points);this.resetViewMode();}
   },
+  // 镜头被框到路线全程（近俯视）后已不在任何预设档位上，档位按钮回到中性态
+  resetViewMode(){if(this.data.viewMode!=='home')this.setData({viewMode:'home'});},
   stop(){
     this.pinOptions=[];
     this.setData({origin:0,end:0,editRoute:false,options:this.data.options.slice(0,this.items.length+1)});
@@ -977,7 +1102,9 @@ Page({
     // 同 home()：切档位是明确意图，先掐惯性，否则缓动会被惯性帧 cancelTween 掉
     this.stopFling();
     this.setData({viewOpen:false,viewMode:preset,orbit:0});
-    if(this.view)this.view.setView(preset);
+    // 环游中选档位必须先停环游：环游 tick 每帧 cancelTween，档位缓动永远到不了
+    if(this.view){this.view.setOrbit(false);this.view.setView(preset);}
+    this.keepScreen(false);
     this.fire();
   },
   // 自动环游：相机绕校园中心匀速转。任何手势、选中建筑、切校区都会自动停。
@@ -994,8 +1121,9 @@ Page({
     // target 平移，和环游抢镜头。这里直接掐掉惯性，从源头断干净。
     if(next)this.stopFling();
     this.setData({orbit:next,viewOpen:false});
-    this.view.onOrbitStop=()=>{if(!this.closed&&this.data.orbit)this.setData({orbit:0});};
+    this.view.onOrbitStop=()=>{if(!this.closed&&this.data.orbit)this.setData({orbit:0});this.keepScreen(false);};
     this.view.setOrbit(next>0,mul,this.data.orbitDir||1);
+    this.keepScreen(next>0);
     this.fire();
   },
   // 环游方向：只在环游中出现。切换不重启镜头（只改角度增量的符号），画面不会一顿。

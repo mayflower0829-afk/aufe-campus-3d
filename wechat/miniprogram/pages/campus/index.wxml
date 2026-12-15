@@ -52,7 +52,7 @@
         <button wx:elif="{{!query&&catFilter!=='saved'}}" class="finder-action" bindtap="toggleFinderScope">{{allCampuses?'只看本校区':'查看两校区'}}</button>
       </view>
       <view class="finder-input">
-        <input placeholder="输入楼名，如通慧楼101" value="{{routeSide ? routeQuery : query}}" focus="{{finderFocus}}" bindinput="finderInput" bindblur="finderBlur" confirm-type="search"/>
+        <input placeholder="输入楼名或拼音，如通慧楼101 / thl" value="{{routeSide ? routeQuery : query}}" focus="{{finderFocus}}" bindinput="finderInput" bindconfirm="confirmSearch" bindblur="finderBlur" confirm-type="search"/>
         <button wx:if="{{routeSide ? routeQuery : query}}" class="finder-action" bindtap="clearFinder">清除</button>
       </view>
     </view>
@@ -72,7 +72,7 @@
         <view class="finder-line"><view class="result-dot" style="background:{{item.accent||'#b6503c'}}"></view><text>{{item.name}}</text></view>
         <text class="meta">{{item.sub}}</text>
       </button>
-      <text wx:if="{{routeSide ? !routeTotal : !searchTotal}}" class="tip finder-empty">{{routeSide?'本校区没有匹配地点。':catFilter==='saved'&&!query?'这里还没有收藏。打开地点详情，点「收藏」即可添加。':'没有匹配地点。找教室时，试试输入楼名和门牌号。'}}</text>
+      <text wx:if="{{routeSide ? !routeTotal : !searchTotal}}" class="tip finder-empty">{{routeSide?'本校区没有匹配地点。':catFilter==='saved'&&!query?'这里还没有收藏。打开地点详情，点「收藏」即可添加。':'没有匹配地点。找教室时，试试楼名、拼音（如 thl101）或门牌号。'}}</text>
     </scroll-view>
   </view>
   <view wx:elif="{{mode==='map'&&selected}}" id="place-card" class="place-card" aria-label="地点详情">
@@ -144,6 +144,7 @@
       <view class="route-top">
         <text class="meta">全部步骤 · {{turns.length}} 步</text>
         <button wx:if="{{demoState==='playing'||demoState==='paused'}}" class="route-link" bindtap="resetFollow" aria-label="回正并恢复跟随视角">回正</button>
+        <button class="route-link" bindtap="copySteps" aria-label="复制全部步行步骤">复制步骤</button>
         <button class="route-link" bindtap="showAll">返回指引</button>
       </view>
       <view class="step-list">

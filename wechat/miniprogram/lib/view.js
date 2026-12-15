@@ -80,14 +80,16 @@ class CampusView{
     if(this.model)this.renderer.render(this.scene,this.camera);
   }
   // 抽屉动画期间用：缓冲区与可见区域严格等比，避免画布被拉伸变形
-  fitTo(w,h){
-    if(!(w>0&&h>0))return;
+  // render=false：只改缓冲区与投影，由调用方随后统一重绘一次（避免同一帧画两遍）
+  fitTo(w,h,render=true){
+    if(!(w>0&&h>0))return false;
     w=Math.round(w);h=Math.round(h);
-    if(this.width===w&&this.height===h&&this.baseFull===h)return;
+    if(this.width===w&&this.height===h&&this.baseFull===h)return false;
     this.width=w;this.height=h;this.baseFull=h;this.fullHeight=h;this.cropTop=0;
     this.updateProjection();
     this.renderer.setSize(w,h,false);
-    if(this.model){this.limitCamera();this.positionCamera();this.renderer.render(this.scene,this.camera);}
+    if(this.model){this.limitCamera();this.positionCamera();if(render)this.renderer.render(this.scene,this.camera);}
+    return true;
   }
   updateProjection(){
     this.sizeDemoMarker();
@@ -102,6 +104,8 @@ class CampusView{
     clearTimeout(this.buildTimer);
     clearTimeout(this.labelTimer);
     this.labelTimer=null;
+    // 上一校区没跑完的视角缓动会继续改 pitch/distance，把新校区的取景拉偏
+    this.cancelTween();
     this.clearRoute();
     this.pendingFocus=null;
     this.campus=campuses.find(c=>c.id===id);
@@ -359,13 +363,32 @@ class CampusView{
     const target=this.night?1:0;
     if(Math.abs(this.nightT-target)<.004){
       if(this.nightT!==target){this.nightT=target;this.applyNight();}
-      return false;
+      // 夜色到位但亮窗纹理还没转完：继续驱动动画链，每帧转一批
+      if(target===1&&this.glowLeft>0)this.glowLeft=this.convertGlows();
+      return target===1&&this.glowLeft>0;
     }
     const now=Date.now(),dt=this.nightLast?Math.min(64,now-this.nightLast):16;
     this.nightLast=now;
     this.nightT+=(target-this.nightT)*Math.min(1,dt/240);
     this.applyNight();
     return true;
+  }
+  // 亮窗发光图首次入夜才转成纹理。65 张一起转会把第一帧卡住（实测 82ms），
+  // 改为每帧限时转换、窗户逐批亮起；转完之前这些材质的 emissiveIntensity 保持 0，
+  // 避免没有贴图时整面墙一起发白。
+  convertGlows(){
+    const mats=this.model&&this.model.state&&this.model.state.windowMats;
+    if(!mats)return 0;
+    const until=Date.now()+5;
+    let left=0;
+    for(const m of mats){
+      if(m.userData.glowReady)continue;
+      if(!m.userData.glowCanvas){m.userData.glowReady=true;continue;}
+      if(left||Date.now()>=until){left++;continue;}
+      m.emissiveMap=canvasTexture(m.userData.glowCanvas,[1,1],64);
+      m.userData.glowReady=true;m.needsUpdate=true;
+    }
+    return left;
   }
   applyNight(){
     const t=this.nightT;
@@ -377,14 +400,12 @@ class CampusView{
     this.sun.intensity=1.05-t*.5;
     const state=this.model?.state;
     if(!state)return;
-    // 首次入夜才把亮窗画布转成纹理，白天建园不必付这份开销
-    if(t>.001)for(const m of state.windowMats){
-      if(m.userData.glowCanvas&&!m.userData.glowReady){
-        m.emissiveMap=canvasTexture(m.userData.glowCanvas,[1,1],64);
-        m.userData.glowReady=true;m.needsUpdate=true;
-      }
+    // 首次入夜才把亮窗画布分批转成纹理，白天建园不必付这份开销
+    if(t>.001)this.glowLeft=this.convertGlows();
+    for(const m of state.windowMats){
+      const ready=!m.userData.glowCanvas||m.userData.glowReady;
+      m.emissiveIntensity=ready?t*2.4:0;
     }
-    for(const m of state.windowMats)m.emissiveIntensity=t*2.4;
     for(const m of state.lampMats){
       m.color.copy(this.dayLamp).lerp(this.nightLamp,t);
       if(m.emissive){m.emissive.copy(this.dayLampEmissive).lerp(this.nightLampEmissive,t);m.emissiveIntensity=t*1.6;}
