@@ -1,11 +1,15 @@
 const data=require('../../lib/data');
+const {createDemoMarker}=require('../../lib/route-demo-marker');
+const {createDemoController}=require('../../lib/route-demo-controller');
 const routing=require('../../lib/routes');
+const {classifyRouteStart}=require('../../lib/route-start');
 const CampusView=require('../../lib/view');
 const byId=new Map(data.buildings.map(b=>[b.id,b]));
 const ROTATION_THRESHOLD=.055;
 // 展开态先给分类入口：常用类型直接点，其余靠搜索
 const CAT_GROUPS=[
   {k:'',label:'全部'},
+  {k:'saved',label:'收藏'},
   {k:'教学楼',label:'教学楼'},
   {k:'宿舍',label:'宿舍'},
   {k:'食堂',label:'食堂'},
@@ -13,6 +17,22 @@ const CAT_GROUPS=[
   {k:'体育',label:'体育场馆',cats:['体育馆','田径场','篮球场','排球场','羽毛球场','网球场','足球场','草坪']},
   {k:'景观',label:'景观',cats:['公园','湖','广场','雕塑']}
 ];
+const ROUTE_PRESETS={
+  west:[
+    {label:'东门→通慧楼',from:'W49',to:'W03'},
+    {label:'东门→图书馆',from:'W49',to:'W01'},
+    {label:'南门→致远楼',from:'W48',to:'W05'},
+    {label:'南门→体育馆',from:'W48',to:'W10'}
+  ],
+  east:[
+    {label:'东门→图书馆',from:'E51',to:'E01'},
+    {label:'东门→北苑食堂',from:'E51',to:'E16'},
+    {label:'西门→明德楼',from:'E52',to:'E02'},
+    {label:'西门→图书馆',from:'E52',to:'E01'},
+    {label:'南门→求真楼',from:'E53',to:'E20'},
+    {label:'北苑→弘德楼',from:'E87',to:'E86'}
+  ]
+};
 function inGroup(b,g){return !g.k||(g.cats?g.cats.includes(b.cat):b.cat===g.k);}
 
 function matchScore(b,q){
@@ -24,7 +44,7 @@ function matchScore(b,q){
 }
 function key(text){return String(text||'').toLowerCase().replace(/[\s、，,（）()·-]/g,'');}
 function placeQuery(query){
-  const text=String(query||'').normalize('NFKC').trim();
+  const text=String(query||'').normalize('NFKC').trim().replace('通惠楼','通慧楼');
   const scope=text.match(/^(?:龙湖)?([东西])校区?[、:\s·-]*(?=\S)/);
   const name=scope?text.slice(scope[0].length):text;
   const room=name.match(/^(.+?)[\s·:]*(?:教室\s*)?([a-z]?\d{3,4})\s*(?:教室|室)?$/i);
@@ -50,10 +70,21 @@ function gesture(touches,rect){
   const b=position(second);
   return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.hypot(a.x-b.x,a.y-b.y),angle:Math.atan2(b.y-a.y,b.x-a.x),count:2};
 }
+// Match the breakpoint used by the lateral dock in campus WXSS.
+function isLandscapeWindow(size) {
+  const width = Number(size?.windowWidth), height = Number(size?.windowHeight);
+  return width >= 540 && height > 0 && width > height;
+}
 Page({
-  data:{campus:'west',mode:'map',playing:false,night:false,dockMini:false,sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,autoHeight:false,gestureTip:"",recent:[],status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false,finderFocus:false,labelsOn:true,viewOpen:false,viewMode:'home',orbit:0,orbitDir:1,viewPresets:[{k:'home',label:'全景'},{k:'angle',label:'45°'},{k:'top',label:'俯视'},{k:'ground',label:'贴地'}]},
+  data:{campus:'west',mode:'map',demoSpeed:1,demoState:'',demoLabel:'',demoHint:'',playing:false,night:false,dockMini:false,sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,autoHeight:false,gestureTip:"",recent:[],routePresets:ROUTE_PRESETS.west,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false,finderFocus:false,labelsOn:true,viewOpen:false,viewMode:'home',orbit:0,orbitDir:1,viewPresets:[{k:'home',label:'全景'},{k:'angle',label:'45°'},{k:'top',label:'俯视'},{k:'ground',label:'贴地'}]},
   onLoad(options){
+    this.landscape = isLandscapeWindow(wx.getWindowInfo?.() || wx.getSystemInfoSync?.());
     this.loadRecent();
+    this.savedPlaces=new Set();
+    try{
+      const ids=wx.getStorageSync('campus3d.saved');
+      if(Array.isArray(ids))this.savedPlaces=new Set(ids.filter(id=>byId.has(id)));
+    }catch(err){console.warn('无法读取本机收藏');}
     // 从分享链接进来：记住目标建筑，等画布建好后自动定位
     if(options&&options.id)this.pendingShareId=options.id;
     // 记住上次的校区/夜景/视角/标签状态，下次进入直接恢复，不必每次重头开始
@@ -75,7 +106,7 @@ Page({
     try{
       wx.setStorageSync('campusViewState',{
         campus:this.data.campus, night:this.data.night,
-        labelsOn:this.data.labelsOn, viewMode:this.data.viewMode,
+        labelsOn:this.data.labelsOn, viewMode:this.beforeCruiseMode??this.data.viewMode,
         orbitDir:this.data.orbitDir,
         ts:Date.now()
       });
@@ -130,8 +161,9 @@ Page({
     try{wx.setStorageSync('campus3d.seenTip',1);}catch(err){}
   },
   onReady(){
+    const startup=this.startupToken={};
     this.createSelectorQuery().select('#campus').fields({node:true,size:true,rect:true}).exec(rows=>{
-      if(this.closed)return;
+      if(this.closed||this.startupToken!==startup||this.view)return;
       try{
         const box=rows[0];
         this.canvasRect=box;
@@ -147,14 +179,14 @@ Page({
     });
   },
   // 量一次舞台与工具条高度，后续抽屉动画按解析高度直接改画布，不再反复查询节点
-  measureStage(){
+  measureStage(after){
     const q=this.createSelectorQuery();
     q.select('#stage').boundingClientRect();
     q.select('.map-toolbar').boundingClientRect();
     q.select('.grip').boundingClientRect();
     q.select('.peek').boundingClientRect();
     q.exec(([stage,bar,grip,peek])=>{
-      if(!stage||!stage.height)return;
+      if(!stage||!stage.height){this.resizeMap(after);return;}
       this.stageH=Math.round(stage.height);
       this.toolbarH=bar?Math.round(bar.height):48;
       if(grip&&grip.height)this.gripH=Math.round(grip.height);
@@ -162,30 +194,47 @@ Page({
       // 绝不能量 #dock 本身：它的高度由 dockHeight 控制，而 dockHeight 又来自这个测量，
       // 会自锁放大（初始 176px 被当成内容高度反复垫高），这正是底部大片空白的根源。
       const wi=(wx.getWindowInfo?wx.getWindowInfo():(wx.getSystemInfoSync?wx.getSystemInfoSync():{}))||{};
-      this.safeBottom=wi.safeArea&&wi.windowHeight?Math.max(0,Math.round(wi.windowHeight-wi.safeArea.bottom)):0;
+      this.safeBottom=wi.safeArea?Math.max(0,Math.round((wi.screenHeight||wi.windowHeight||wi.safeArea.bottom)-wi.safeArea.bottom)):0;
       const content=(grip&&grip.height?grip.height:48)+(peek&&peek.height?peek.height:50);
       this.peekH=Math.round(content+this.safeBottom);
-      if(this.collapsed()&&!this.dockTimer)this.setData({dockHeight:this.peekH});
-      if(this.view)this.resizeMap();
+      if(this.collapsed()&&!this.dockTimer)this.setData({dockHeight:this.dockTarget(this.data.mode)});
+      this.resizeMap(after);
     });
   },
   loadCampus(id){
     if(!this.view)return;
+    const view=this.view,token=this.sceneToken={};
+    const current=()=>!this.closed&&this.view===view&&this.sceneToken===token&&this.data.campus===id;
     this.setData({status:'正在绘制校园…'});
-    if(this.view)this.view.onProgress=p=>{if(!this.closed)this.setData({status:'正在绘制校园 '+Math.round(p*100)+'%'});};
-    this.view.load(id,()=>{
+    view.onProgress=p=>{if(current())this.setData({status:'正在绘制校园 '+Math.round(p*100)+'%'});};
+    view.load(id,()=>{
+      if(!current())return;
       this.retriedScene=false;
       this.setData({status:''},()=>{
-        this.resizeMap();
+        if(!current())return;
+        const route=this.route;
+        this.resizeMap(()=>{if(current())this.restoreOverlay(route,false);});
         if(this.pendingShareId){
           const pid=this.pendingShareId;this.pendingShareId=null;
           if(byId.has(pid))this.select(pid);
         }
       });
-    },err=>this.sceneError(err));
+    },err=>{if(current())this.sceneError(err);});
+  },
+  retryCanvas(){
+    if(this.closed||this.pageHidden)return;
+    this.pausePlay();
+    this.stopFling();
+    this.sceneToken=null;
+    this.startupToken=null;
+    const old=this.view;
+    this.view=null;
+    old?.dispose();
+    this.setData({orbit:0,status:'正在恢复画布…'},()=>{if(!this.closed&&!this.view)this.onReady();});
   },
   sceneError(err){
     console.error(err);
+    this.pausePlay();
     if(this.view){this.view.dispose();this.view=null;}
     // 首次失败自动重试一次：内存紧张或上下文未就绪时建园可能抛错，重建往往能成功
     if(!this.retriedScene){
@@ -200,7 +249,7 @@ Page({
   onShareAppMessage(){
     const b=this.data.selected;
     return {
-      title: b ? (b.name+' · 泥彩校园地图') : '泥彩校园地图 · 龙湖校区 3D 导览',
+      title: b ? (b.name+' · aufe校园地图') : 'aufe校园地图 · 龙湖校区 3D 导览',
       path: '/pages/campus/index'+(b?'?id='+encodeURIComponent(b.id):'')
     };
   },
@@ -215,14 +264,20 @@ Page({
   },
   // 从后台回来：WebGL 上下文可能被系统回收，丢了就重建，避免黑屏
   onShow(){
+    this.pageHidden=false;
     if(this.closed||!this.view)return;
     if(this.view.contextAlive&&!this.view.contextAlive()){
-      this.view.dispose();this.view=null;
-      this.setData({status:'正在恢复画布…'},()=>this.onReady());
+      this.retryCanvas();
+    }else if(!this.view.loading){
+      this.restoreOverlay(this.route,false);
+      // 前台恢复时即便没有路线，原生画布也可能已被清空。
+      this.view.draw?.();
     }
   },
   // 退到后台时停掉导览与惯性，避免回到前台时镜头已经跑远
   onHide(){
+    this.pageHidden=true;
+    this.clearEndpointFocus();
     this.saveViewState();
     this.pausePlay();
     // 退到后台就停环游，回到前台不会发现镜头已经转了好几圈
@@ -231,32 +286,42 @@ Page({
     this.stopFling();
   },
   onUnload(){
+    this.clearEndpointFocus();
     this.saveViewState();
     this.closed=true;this.pausePlay();
     if(wx.offMemoryWarning&&this.memHandler)wx.offMemoryWarning(this.memHandler);
     this.stopFling();
     if(this.view){this.view.dispose();this.view=null;}
   },
-  onResize(){this.resizeMap();},
+  onResize(event){
+    this.landscape = isLandscapeWindow(event?.size || wx.getWindowInfo?.() || wx.getSystemInfoSync?.());
+    this.sheetY=null;this.sheetPeak=0;this.sheetV=0;
+    this.stopFling();
+    this.setData({dragging:false,dragHint:'',dragY:0,...(this.landscape?{dockMini:false}:{})},()=>this.measureStage());
+  },
   resizeMap(after){
-    if(!this.view)return;
+    const view=this.view;
+    if(!view)return;
     const query=this.createSelectorQuery();
     query.select('#campus').boundingClientRect();
     query.select('#panel-scroll').boundingClientRect();
     query.select('#finder').boundingClientRect();
     query.exec(([rect,scroll,finder])=>{
       const panel=finder||scroll;
-      if(!this.view||!rect||!rect.width||!rect.height)return;
+      if(this.closed||this.view!==view||!rect||!rect.width||!rect.height)return;
       this.canvasRect=rect;
-      const below=panel&&panel.height>0&&panel.top>=rect.bottom-1;
+      this.stageW=Math.round(rect.width);
+      const below=!this.landscape&&panel&&panel.height>0&&panel.top>=rect.bottom-1;
       this.view.resize(rect.width,rect.height,rect.height+(below?panel.height:0));
       if(typeof after==='function')after();
     });
   },
   prepare(id){
+    this.clearEndpointFocus();
+    this.pausePlay();
     this.items=places(id);this.route=null;this.legs=[];this.pinOptions=[];
     this.searchList=null;this.endpointList=null;
-    this.setData({campus:id,options:['请选择地点',...this.items.map(b=>b.name+' · '+b.id)],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',query:'',results:[],searchTotal:0,routeTotal:0,pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},()=>{
+    this.setData({campus:id,finderFocus:false,routePresets:ROUTE_PRESETS[id]||[],options:['请选择地点',...this.items.map(b=>b.name+' · '+b.id)],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',query:'',results:[],searchTotal:0,routeTotal:0,pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false},()=>{
       this.setData({sheetHint:this.hintText()});
     });
   },
@@ -268,7 +333,11 @@ Page({
   },
   campusTap(e){
     const id=e.currentTarget.dataset.id;
-    if(this.data.campus===id)return;
+    if(this.data.campus===id){
+      if(!this.view||this.view.contextAlive?.()===false)this.retryCanvas();
+      else if(!this.view.loading)this.view.draw();
+      return;
+    }
     const keepSearch=this.data.mode==='search';
     const query=this.data.query;
     this.switchTo(id);
@@ -279,8 +348,16 @@ Page({
     return this.data.listAnchor==='finder-top-a'?'finder-top-b':'finder-top-a';
   },
   tab(mode,after){
+    if(mode!=='route')this.pausePlay();
+    this.clearEndpointFocus();
     const updates={mode,routeSide:'',routeQuery:'',routeMatches:[],dragY:0,dragging:false,dockMini:false,viewOpen:false};
-    if(mode!=='search'&&mode!=='map')updates.finderFocus=false;
+    // 只预填空起点。直接导航到默认门时，留空让用户选实际出发地。
+    if(mode==='route'&&!this.data.origin){
+      const gate=this.data.campus==='west'?'W49':'E52';
+      const index=this.items.findIndex(b=>b.id===gate)+1;
+      if(index!==this.data.end)updates.origin=index;
+    }
+    if(mode!=='search')updates.finderFocus=false;
     if(mode==='search'){
       Object.assign(updates,this.searchData(this.data.query),{listAnchor:this.nextListAnchor()});
     }
@@ -293,6 +370,11 @@ Page({
     clearTimeout(this.dockTimer);
     const auto=target===0;
     this.setData({dockHeight:auto?0:Math.round(target),autoHeight:auto},()=>{
+      if(this.landscape){
+        if(this.view)this.resizeMap(done);
+        else if(typeof done==='function')done();
+        return;
+      }
       if(auto&&this.data.mode==='map'&&this.data.selected){
         this.resizeMap(done);
         return;
@@ -349,6 +431,7 @@ Page({
     };
   },
   sheetStart(e){
+    if(this.landscape)return; // Side panel is full height; the dedicated toggle remains usable.
     const t=e.touches&&e.touches[0];
     if(!t)return;
     // 手柄上的按钮自己处理点击，避免误触抽屉拖拽和吸附。
@@ -428,17 +511,20 @@ Page({
     const parsed=placeQuery(query);
     const cacheKey=this.data.campus+'|'+allCampuses+'|'+(this.data.catFilter||'')+'|'+query;
     if(this.searchList?.key!==cacheKey){
-      let places=this.items.map(b=>({b,room:''}));
+      // 收藏是跨校区行为：收藏分类用全部建筑作候选池，否则本校区的收藏在本校区外会「消失」。
+      const pool=this.data.catFilter==='saved'?data.buildings:this.items;
+      let places=pool.map(b=>({b,room:''}));
       if(parsed.q){
         places=data.buildings.map(b=>({b,...matchPlace(b,parsed)})).filter(result=>result.rank<3)
           .sort((a,b)=>a.rank-b.rank||Number(b.b.campus===this.data.campus)-Number(a.b.campus===this.data.campus));
-      }else if(allCampuses){
+      }else if(allCampuses&&this.data.catFilter!=='saved'){
+        // 收藏分类的池子已是全量，再补另一校区会重复成两条。
         const otherCampus=this.data.campus==='west'?'east':'west';
         places=places.concat(data.buildings.filter(b=>b.campus===otherCampus)
           .sort((a,b)=>a.name.localeCompare(b.name,'zh')).map(b=>({b,room:''})));
       }
       const group=CAT_GROUPS.find(g=>g.k===(this.data.catFilter||''))||CAT_GROUPS[0];
-      const rows=places.filter(({b})=>inGroup(b,group)).map(({b,room})=>({
+      const rows=places.filter(({b})=>group.k==='saved'?this.savedPlaces?.has(b.id):inGroup(b,group)).map(({b,room})=>({
         id:b.id,name:b.name,room,accent:b.accent||'#b6503c',
         sub:(b.campus==='west'?'西校区':'东校区')+' · '+(room?room+' 教室所在楼':b.cat+' · '+b.id)
       }));
@@ -449,6 +535,17 @@ Page({
   },
   search(query){
     this.setData({...this.searchData(query),listAnchor:this.nextListAnchor()});
+  },
+  toggleSaved(){
+    const place=this.data.selected;
+    if(!place)return;
+    const next=new Set(this.savedPlaces);
+    if(next.has(place.id))next.delete(place.id);else next.add(place.id);
+    try{wx.setStorageSync('campus3d.saved',[...next]);}
+    catch(err){wx.showToast({title:'收藏未保存，请重试',icon:'none'});return;}
+    this.savedPlaces=next;
+    this.searchList=this.endpointList=null;
+    this.setData({selected:{...place,saved:next.has(place.id)}});
   },
   pickCat(e){
     const cat=e.currentTarget.dataset.cat||'';
@@ -469,7 +566,7 @@ Page({
     else this.search(e.detail.value);
   },
   // 失焦后复位，保证下次进入搜索时 focus 由 false→true 能再次拉起键盘
-  finderBlur(){if(this.data.finderFocus)this.setData({finderFocus:false});},
+  finderBlur(){this.clearEndpointFocus();if(this.data.finderFocus)this.setData({finderFocus:false});},
   clearFinder(){
     if(this.data.routeSide)this.typeEndpoint({detail:{value:''}});
     else this.search('');
@@ -489,7 +586,7 @@ Page({
     this.switchTo(b.campus);
     // 带上类别色和标签，供信息卡做类型识别（色点呼应地图上的建筑类别色）
     const desc=room?`${room} 教室的位置请看楼内指引。\n${b.desc||''}`:b.desc;
-    const selected={id,name:b.name,desc,cat:b.cat,accent:b.accent||'#b6503c',tags:(b.tags||[]).slice(0,3)};
+    const selected={id,saved:!!this.savedPlaces?.has(id),name:b.name,desc,cat:b.cat,accent:b.accent||'#b6503c',tags:(b.tags||[]).slice(0,3)};
     this.setData({selected,finderFocus:false},()=>{
       this.tab('map',()=>{
         if(this.data.mode!=='map'||this.data.selected?.id!==id||!this.view||this.view.campus.id!==b.campus)return;
@@ -533,6 +630,7 @@ Page({
   cancelPick(){this.setData({pickSide:'',hint:''});this.tab('route');},
   pickRoute(x,y){
     const side=this.data.pickSide;
+    if(!['origin','end'].includes(side)||!this.view)return;
     const hitBuilding=byId.get(this.view.pick(x,y));
     const index=hitBuilding?this.items.indexOf(hitBuilding):-1;
     if(index>=0 && !['公园','广场','湖','田径场','停车场'].includes(hitBuilding.cat)){
@@ -542,27 +640,59 @@ Page({
     const graph=routing.walkingGraph(this.view.campus,this.items);
     const hit=point&&routing.nearestWalkingPoint(graph,point);
     if(!hit||hit.distance>10){this.setData({hint:'这一点离步道较远，请点在路面或楼栋上。'});return;}
-    this.pinOptions.push({id:'pin-'+this.pinOptions.length,name:'地图选点',mapPin:hit});
+    // 序号随选点保存，不随起终点互换、搜索排序或楼栋数量变化。
+    const n=this.pinOptions.length;
+    this.pinOptions.push({id:'pin-'+n,name:'地图选点 '+(n+1),campus:this.data.campus,mapPin:hit});
+    this.endpointList=null;
     const pins=this.pinOptions.map(p=>p.name+' · '+(p.mapPin.edge.name||'步道'));
     this.setData({[side]:this.items.length+pins.length,pickSide:'',options:[...this.data.options.slice(0,this.items.length+1),...pins]});
     this.tab('route');this.plan();
   },
+  clearEndpointFocus(){
+    clearTimeout(this.endpointFocusTimer);
+    this.endpointFocusTimer=null;
+  },
   openEndpoint(e){
     const side=e.currentTarget.dataset.side;
     if(side!=='origin'&&side!=='end')return;
+    this.pausePlay();
+    this.clearEndpointFocus();
     this.endpointList=null;
-    this.setData({routeSide:side,...this.endpointData(''),listAnchor:this.nextListAnchor()},()=>{
-      this.resizeMap();
-      setTimeout(()=>this.setData({finderFocus:true}),220); // 等抽屉展开动画结束后再聚焦
-    });
+    this.setData({routeSide:side,...this.endpointData('',side),listAnchor:this.nextListAnchor()},()=>this.resizeMap());
+    // 等抽屉展开再拉起键盘；切换面板、快速选点和退后台都要取消。
+    this.endpointFocusTimer=setTimeout(()=>{
+      this.endpointFocusTimer=null;
+      if(!this.closed&&this.data.routeSide===side)this.setData({finderFocus:true});
+    },220);
   },
-  endpointData(query){
+  endpointData(query,side=this.data.routeSide){
     const parsed=placeQuery(query);
-    const cacheKey=this.data.campus+'|'+this.pinOptions.length+'|'+query;
+    const cacheKey=side+'|'+this.data.campus+'|'+this.pinOptions.length+'|'+query;
     if(this.endpointList?.key!==cacheKey){
+      // 空查询优先展示本校区最近浏览，保留原索引供选点和互换使用。
+      const recent=query.trim()?[]:this.recentIds||[];
+      // 单独输入选点编号时精确匹配，避免 1 同时命中 10、11 等。
+      const numberedPin=/^地图选点\d+$/.test(parsed.q);
       const rows=[...this.items,...this.pinOptions].map((b,i)=>{
         const sub=b.mapPin?(b.mapPin.edge.name||'步道'):[b.cat,b.id].join(' · ');
-        const match=parsed.q?matchPlace(b,parsed):{rank:0,room:''};
+        if(!query.trim()&&this.savedPlaces?.has(b.id))return {id:b.id,index:i+1,name:b.name,sub:'收藏 · '+sub,rank:-6};
+        const pos=recent.indexOf(b.id);
+        if(pos>=0)return {id:b.id,index:i+1,name:b.name,sub:'最近 · '+sub,rank:pos-recent.length};
+        if(!query.trim()){
+          let rank=0;
+          if(side==='origin'&&b.cat==='校门')rank=-0.5;
+          if(side==='end'){
+            if(['W03','E02'].includes(b.id))rank=-0.9;
+            else if(b.id==='W75')rank=-0.8;
+            else if(b.cat==='教学楼')rank=-0.7;
+            else if(b.cat==='行政楼'&&!b.name.includes('待核'))rank=-0.6;
+          }
+          return {id:b.id,index:i+1,name:b.name,sub,rank};
+        }
+        // 内部 pin-0 等不是展示编号；支持用整条可见标签检索。
+        if(numberedPin&&b.mapPin&&key(b.name)!==parsed.q)return {rank:3};
+        const place=b.mapPin?{name:b.name,campus:b.campus,tags:[sub,b.name+sub]}:b;
+        const match=parsed.q?matchPlace(place,parsed):{rank:0,room:''};
         const rank=!parsed.campus&&parsed.q&&key(sub).includes(parsed.q)?Math.min(match.rank,2):match.rank;
         return {id:b.id,index:i+1,name:b.name,sub:match.room?match.room+' 教室所在楼':sub,rank};
       }).filter(r=>r.rank<3).sort((a,b)=>a.rank-b.rank||a.index-b.index);
@@ -575,15 +705,29 @@ Page({
     const query=e.detail.value;
     this.setData({...this.endpointData(query),listAnchor:this.nextListAnchor()});
   },
-  cancelEndpoint(){this.setData({routeSide:'',routeQuery:'',routeMatches:[],finderFocus:false},()=>this.resizeMap());},
+  cancelEndpoint(){
+    this.clearEndpointFocus();
+    this.setData({routeSide:'',routeQuery:'',routeMatches:[],finderFocus:false},()=>this.resizeMap());
+  },
   applyEndpoint(e){
     const side=this.data.routeSide,index=Number(e.currentTarget.dataset.index);
     if(!['origin','end'].includes(side)||!this.data.routeMatches.some(r=>r.index===index))return;
+    this.clearEndpointFocus();
     this.setData({[side]:index,routeSide:'',routeQuery:'',routeMatches:[],finderFocus:false});
     this.plan();this.resizeMap();
   },
   swap(){this.setData({origin:this.data.end,end:this.data.origin});this.plan();},
+  pickRoutePreset(e){
+    const {from,to}=e.currentTarget.dataset;
+    const origin=this.items.findIndex(b=>b.id===from)+1;
+    const end=this.items.findIndex(b=>b.id===to)+1;
+    if(!origin||!end||origin===end)return;
+    this.clearEndpointFocus();
+    this.setData({origin,end,routeSide:'',routeQuery:'',routeMatches:[],finderFocus:false});
+    this.plan();
+  },
   toggleRouteEdit(){
+    this.pausePlay();
     this.setData({editRoute:!this.data.editRoute,expanded:false},()=>this.resizeMap());
   },
   nextStep(){
@@ -598,24 +742,151 @@ Page({
     const d=(leg&&leg.dist)||0;
     return Math.max(1200,Math.min(3600,900+d*12));
   },
+  takeGuideCamera(){
+    // 面板按钮不经过画布手势。导览接管时保留环游方向，但不自动恢复环游。
+    this.stopFling();
+    if(this.view?.orbitOn||this.data.orbit){
+      this.view?.setOrbit(false);
+      if(this.data.orbit)this.setData({orbit:0});
+    }
+  },
+  restoreOverlay(route,fit){
+    const view=this.view;
+    if(!route||this.route!==route||this.closed||this.pageHidden||!view||view.overlay||!view.showRoute)return;
+    // A late layout may race the first demo tick. Never refit during playback.
+    view.showRoute(route,fit&&!this.demo);
+    view.step(route,this.legs[this.data.step]);
+    if(this.data.mode==='route'&&this.demo&&this.demoPoint?.route===route){
+      const {marker,along,point}=this.demoPoint;
+      view.followWalk?.(marker,along,point,this.data.demoSpeed);
+      view.setDemoMarker?.(point);
+    }
+  },
+  restoreCruiseMode(){
+    if(this.walkTouch)this.cancel();
+    if(this.beforeCruiseMode==null)return;
+    const viewMode=this.beforeCruiseMode;
+    this.beforeCruiseMode=null;
+    if(!this.closed&&this.data.viewMode!==viewMode)this.setData({viewMode});
+  },
+  cancelDemo(){
+    this.restoreCruiseMode();
+    this.demoPoint=null;
+    if(this.demo){this.demo.cancel();this.demo=null;this.view?.clearDemoMarker?.();}
+    if(!this.closed&&this.data.demoState)this.setData({demoState:'',demoLabel:'',demoHint:''});
+  },
+  resetFollow(){
+    if(!this.demoPoint||!this.view)return;
+    this.stopFling();
+    this.view.recenterWalk();
+    this.setData({viewOpen:false,viewMode:'ground'});
+  },
+  // 巡航/导览态的终点纠错：直接带上当前终点建筑跳转 map-feedback，
+  // 不必先退出路线再点开地点卡。地图选点没有 byId 记录，回落到通用反馈页。
+  correctPlace(){
+    const all=[...this.items,...this.pinOptions];
+    const dest=all[this.data.end-1];
+    const id=dest&&byId.has(dest.id)?dest.id:'';
+    wx.navigateTo({url:'/pages/map-feedback/index?campus='+this.data.campus+(id?'&id='+id:'')});
+  },
+  cycleDemoSpeed(){
+    const speed=this.data.demoSpeed;
+    this.setData({demoSpeed:speed===1?2:speed===2?0.5:1});
+  },
+  toggleDemo(){
+    if(this.closed||this.pageHidden||this.data.mode!=='route'||this.data.editRoute||
+       this.data.expanded||this.data.routeSide||!this.route||!this.legs.length)return;
+    if(this.demo&&this.data.demoState==='playing'){this.demo.pause();return;}
+    this.takeGuideCamera();
+    if(this.demo&&this.data.demoState==='paused'){this.demo.resume();return;}
+    this.pausePlay();
+    const route=this.route, all=[...this.items,...this.pinOptions];
+    const marker=createDemoMarker(route);
+    this.beforeCruiseMode=this.data.viewMode;
+    this.setData({viewMode:'ground',viewOpen:false});
+    // Match cumulative geometry to the same source indices as walkingDirections.
+    const distances=[0];
+    for(let i=1;i<route.points.length;i++){
+      const a=route.points[i-1],b=route.points[i];
+      distances.push(distances[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1]));
+    }
+    let index=0;
+    const demo=this.demo=createDemoController({schedule:(fn,ms)=>setTimeout(fn,Math.ceil(ms/this.data.demoSpeed)),clear:clearTimeout,onFrame:frame=>{
+      if(this.demo!==demo||this.route!==route||this.closed||this.pageHidden)return;
+      const {status,percent,along}=frame;
+      const left=displayMeters(route.distance-along);
+      const label=status==='playing'?percent+'% · 剩 '+left+' 米':status==='paused'?'暂停 · 剩 '+left+' 米':
+        status==='complete'?'模拟完成 · 100%':status==='nearby'?'模拟结束 · 终点附近':'模拟中断 · 请看步骤';
+      if(status==='complete')index=this.legs.length-1;
+      else if(status==='playing'){
+        while(index<this.legs.length-2&&along>=distances[this.legs[index].to])index++;
+      }
+      if(this.data.step!==index)this.showStep(index);
+      // Offline model only: hold the dot when paused; remove it on every
+      // terminal frame. A missing canvas never blocks the text directions.
+      const point=(status==='playing'||status==='paused')&&marker?.pointAt(along);
+      this.demoPoint=point?{route,point,marker,along}:null;
+      if(point){
+        if(status==='playing')this.view?.followWalk?.(marker,along,point,this.data.demoSpeed);
+        else this.view?.pauseWalk?.();
+        this.view?.setDemoMarker?.(point);
+      }
+      else {this.view?.clearDemoMarker?.();this.restoreCruiseMode();}
+      // 使用原始折线累计距离，不累加各段已四舍五入的显示值。
+      let hint='';
+      if(point&&this.legs[index]){
+        const leg=this.legs[index],next=this.legs[index+1];
+        const gap=displayMeters(distances[leg.to]-along);
+        const dest=all[this.data.end-1];
+        if(index===this.legs.length-2&&gap<=50&&dest.detail?.arrival){
+          const arrival=dest.detail.arrival.replace(/^到达/,'');
+          hint=(gap?'前方约 '+gap+' 米到达':'已到达')+arrival;
+          if(/待核/.test(dest.name+dest.desc))hint+=' 请以现场标识为准。';
+        }else if(next?.turn&&gap<=30){
+          hint=(gap<=3?'前方':'向'+leg.direction+'走 '+gap+' 米后')+next.turn+(next.road?'，进入'+next.road:'');
+        }else if(index===this.legs.length-2&&gap<=30){
+          hint=gap?'前方 '+gap+' 米到达'+all[this.data.end-1].name:'已到达目的地附近';
+        }else if(leg.direction&&gap>0){
+          hint=(leg.road?'沿'+leg.road:'')+'向'+leg.direction+'走约 '+gap+' 米';
+        }
+      }
+      if(this.data.demoLabel!==label||this.data.demoHint!==hint||this.data.demoState!==status)
+        this.setData({demoState:status,demoLabel:label,demoHint:hint});
+    }});
+    demo.start(route,all[this.data.origin-1],all[this.data.end-1]);
+  },
   togglePlay(){
+    this.cancelDemo();
+    this.jumpToken=null;
     if(this.data.playing){this.pausePlay();return;}
     if(!this.route||!this.legs.length)return;
     // 导览按钮在抽屉面板里，不经过画布的 start()，残留惯性不会被它掐掉。
     // 不掐的话：松手甩一下立刻点「开始导览」，画面还在惯性滑行，刚框好的路线被拖走。
-    this.stopFling();
+    this.takeGuideCamera();
     if(this.data.step>=this.legs.length-1)this.showStep(0);
     this.setData({playing:true});
-    this.playTimer=setTimeout(()=>this.playTick(),Math.min(1400,this.stepDelay(this.legs[this.data.step])));
+    this.schedulePlay(Math.min(1400,this.stepDelay(this.legs[this.data.step])));
+  },
+  schedulePlay(delay){
+    // 已出队的旧回调可能晚于暂停、换线或重新播放；不依赖可复用的计时器编号。
+    const token=this.playToken={};
+    this.playTimer=setTimeout(()=>{
+      if(this.playToken!==token)return;
+      this.playToken=null;this.playTimer=null;
+      this.playTick();
+    },delay);
   },
   playTick(){
     if(!this.data.playing||!this.route||this.closed)return;
     const next=this.data.step+1;
     if(next>=this.legs.length){this.pausePlay();return;}
     this.showStep(next);
-    this.playTimer=setTimeout(()=>this.playTick(),this.stepDelay(this.legs[next]));
+    this.schedulePlay(this.stepDelay(this.legs[next]));
   },
   pausePlay(){
+    this.cancelDemo();
+    this.jumpToken=null;
+    this.playToken=null;
     clearTimeout(this.playTimer);this.playTimer=null;
     if(this.data.playing)this.setData({playing:false});
   },
@@ -627,31 +898,44 @@ Page({
     const a=all[this.data.origin-1],b=all[this.data.end-1];if(!a||!b)return;
     const c=data.school.campuses.find(c=>c.id===this.data.campus);
     const route=routing.findWalkingRoute(routing.walkingGraph(c,this.items),a,b);
-    if(!route||route.distance<1){this.setData({hint:route?'起终点位于同一处步道。':'两处之间暂无可用路线。'});return;}
+    const {status}=classifyRouteStart(route,a,b);
+    if(status!=='ready'){
+      const hint=status==='same-selection'?'起终点相同，请换一个地点。':
+        status==='shared-access'?'两处的步道落点很近，请留意现场指示。':
+        status==='unavailable'?'两处之间暂无可用路线。':'路线数据异常，请重新选点。';
+      this.setData({hint});
+      return;
+    }
     const via=byId.get(b.detail&&b.detail.routeVia);
     this.legs=routing.walkingDirections(route,{...b,approachName:via&&via.name});
     this.route=route;
-    this.setData({selected:null,editRoute:false,turns:this.legs.map(s=>s.text),summary:a.name+' → '+b.name+' · 约 '+Math.max(1,Math.round(route.distance/5)*5)+' 米'},()=>{
-      this.resizeMap(()=>{
-        if(this.route!==route)return;
-        this.view.showRoute(route);
-        this.view.step(route,this.legs[this.data.step]);
-      });
+    const view=this.view,scene=this.sceneToken;
+    const current=()=>!this.closed&&this.route===route&&this.view===view&&this.sceneToken===scene;
+    this.setData({selected:null,editRoute:false,turns:this.legs.map(s=>s.text),summary:a.name+' → '+b.name+' · 约 '+displayMeters(route.distance)+' 米 · 步行约 '+Math.ceil(route.distance/75)+' 分钟'},()=>{
+      if(current())this.resizeMap(()=>{if(current())this.restoreOverlay(route,true);});
     });
   },
-  showStep(step){if(!this.route)return;this.setData({step});if(this.view)this.view.step(this.route,this.legs[step]);},
+  showStep(step){if(!this.route||!Number.isInteger(step)||!this.legs[step])return;this.setData({step});if(this.view)this.view.step(this.route,this.legs[step]);},
   advance(e){this.pausePlay();this.showStep(Math.min(this.legs.length-1,Math.max(0,this.data.step+Number(e.currentTarget.dataset.dir))));},
   showAll(){this.pausePlay();this.setData({expanded:!this.data.expanded},()=>this.resizeMap());},
   jump(e){
+    const raw=e.currentTarget.dataset.index;
+    const index=typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):raw;
+    const route=this.route,leg=this.legs?.[index];
+    if(!route||this.closed||this.pageHidden||this.data.mode!=='route'||!Number.isInteger(index)||!leg)return;
     this.pausePlay();
-    // 跳步会把镜头重新框到某一段，残留惯性随后会把框好的 target 拖走
     this.stopFling();
-    const index=Number(e.currentTarget.dataset.index);
+    // 换线、手动接管或退出面板后，已排队的回调不能再推进指引或抢镜头。
+    const token=this.jumpToken={};
+    const current=()=>this.jumpToken===token&&!this.closed&&!this.pageHidden&&this.data.mode==='route'&&
+      this.route===route&&this.legs[index]===leg;
     this.setData({expanded:false},()=>{
+      if(!current())return;
       this.showStep(index);
       this.resizeMap(()=>{
-        const leg=this.legs[index];
-        if(this.route&&leg)this.view.frame(this.route.points.slice(leg.from,leg.to+1));
+        if(!current()||this.data.step!==index||!this.view)return;
+        this.jumpToken=null;
+        this.view.frame(route.points.slice(leg.from,leg.to+1));
       });
     });
   },
@@ -669,7 +953,12 @@ Page({
   },
   // 缩放键同理：view.zoom() 只 stopOrbit，惯性帧仍会接着拖 target，
   // 表现成「点了放大，画面却继续往惯性方向滑」。
-  zoomMap(e){this.stopFling();if(this.view)this.view.zoom(Number(e.currentTarget.dataset.ratio));},
+  zoomMap(e){
+    this.jumpToken=null;this.stopFling();
+    const ratio=Number(e.currentTarget.dataset.ratio);
+    if(this.demoPoint){this.view?.adjustWalk?.({ratio});return;}
+    this.view?.zoom(ratio);
+  },
   // 视角预设：全景 / 45° / 俯视 / 贴地。菜单浮在标题栏下方（原生 canvas 之上压不住，只能放在栏内）
   toggleViewMenu(){
     if(!this.view)return;
@@ -678,6 +967,13 @@ Page({
   },
   pickView(e){
     const preset=e.currentTarget.dataset.preset||'home';
+    if(this.demoPoint){
+      this.stopFling();
+      this.view?.adjustWalk?.({preset});
+      this.setData({viewOpen:false,viewMode:preset});
+      this.fire();
+      return;
+    }
     // 同 home()：切档位是明确意图，先掐惯性，否则缓动会被惯性帧 cancelTween 掉
     this.stopFling();
     this.setData({viewOpen:false,viewMode:preset,orbit:0});
@@ -691,7 +987,7 @@ Page({
     if(!this.view)return;
     const cur=this.data.orbit||0;
     const next=(cur+1)%4;
-    if(next&&this.data.playing)this.pausePlay();
+    if(next&&(this.data.playing||this.demo))this.pausePlay();
     const mul=[1,1,2,.5][next];
     // 开环游＝明确的模式切换，残留的惯性必须让位：fling 的每一帧都会走
     // view.transform()，虽然那里已经对惯性帧不调 stopOrbit，但惯性还会带着
@@ -712,6 +1008,7 @@ Page({
     this.fire();
   },
   home(){
+    this.cancelDemo();
     // 惯性还没停就按全景，残留的 fling 帧会把刚起步的 320ms 缓动 cancelTween 掉，
     // 再顺着惯性把 target 拖回边界 —— 表现成「按了全景，画面不回中还被拽走」。
     this.stopFling();
@@ -736,8 +1033,18 @@ Page({
   resetTwist(){this.twistTravel=0;this.rotatingGesture=false;},
   start(e){
     if(!this.view||!e.touches.length)return;
+    this.jumpToken=null;
+    if(this.demoPoint){
+      this.stopFling();
+      if(this.data.viewOpen)this.setData({viewOpen:false});
+      this.walkTouch=true;
+      this.prev=gesture(e.touches,this.canvasRect);
+      this.drag=true;
+      this.resetTwist();
+      return;
+    }
     // 用户自己操作地图即视为接管，自动导览让位
-    if(this.data.playing)this.pausePlay();
+    if(this.data.playing||this.demo)this.pausePlay();
     if(this.data.viewOpen)this.setData({viewOpen:false});
     this.dismissGestureTip();
     this.stopFling();
@@ -777,6 +1084,13 @@ Page({
         }
       }
     }
+    if(this.walkTouch){
+      const yaw=next.count===1?(next.x-prev.x)*.006:twist;
+      if(next.count===1)pitch=-(next.y-prev.y)*.004;
+      this.view.adjustWalk?.({ratio,yaw,pitch});
+      this.prev=next;
+      return;
+    }
     this.view.transform(prev,next,ratio,twist,pitch);
     const now=Date.now();
     const dt=Math.max(8,now-(this.mvT||now-16));
@@ -787,6 +1101,7 @@ Page({
   finish(e){
     if(!this.prev)return;
     if(e.touches.length){this.prev=gesture(e.touches,this.canvasRect);this.drag=true;this.resetTwist();return;}
+    if(this.walkTouch){this.cancel();return;}
     if(this.view&&this.prev&&!this.drag){
       const {x,y}=this.prev;
       if(this.data.pickSide)this.pickRoute(x,y);
@@ -808,6 +1123,7 @@ Page({
   // 不再用 setTimeout(16) 造成节拍抖动）；位移与衰减都按真实 delta 折算，
   // 高刷屏/掉帧时手感一致。撞边界仍由 limitCamera 兜住。
   stopFling(){
+    this.vel=null;
     if(this.flingFrame!=null&&this.view&&this.view.cancelFrame)this.view.cancelFrame(this.flingFrame);
     this.flingFrame=null;
     if(this.flingTimer){clearTimeout(this.flingTimer);this.flingTimer=null;}
@@ -821,10 +1137,11 @@ Page({
     const v=this.vel;
     if(!v||Math.hypot(v.x,v.y)<0.32||!this.lastPt)return;
     this.stopFling();
+    this.vel=v;
     let x=v.x,y=v.y,pt=this.lastPt,last=Date.now();
     const step=()=>{
       this.flingFrame=null;
-      if(!this.view)return;
+      if(!this.view||!this.vel)return;
       // 环游已经接管镜头：惯性立刻退场，别和环游抢 target / 机位
       if(this.view.orbitOn)return;
       const now=Date.now();
@@ -841,5 +1158,10 @@ Page({
     };
     this.scheduleFling(step);
   },
-  cancel(){this.prev=null;this.drag=true;}
+  cancel(){this.walkTouch=false;this.prev=null;this.drag=true;}
 });
+
+// 长距离按五米取整，最后十米按米提示，避免未到达时显示零米。
+function displayMeters(meters){
+  return meters<=0 ? 0 : meters<10 ? Math.ceil(meters) : Math.round(meters/5)*5;
+}

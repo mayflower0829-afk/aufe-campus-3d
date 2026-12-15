@@ -139,3 +139,5 @@ page {
   font-size:14px;
   line-height:1.5;
 }
+
+.feedback-action.copy-place { background:#edf1fa; color:#25408f; }

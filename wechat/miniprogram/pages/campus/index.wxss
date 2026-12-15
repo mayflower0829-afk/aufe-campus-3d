@@ -46,7 +46,7 @@ button[disabled] { opacity:.55; }
 /* 收起态压成一行：地图多出约 50px，搜索和路线入口仍然直接可达 */
 .peek { display:flex; flex-direction:column; gap:4px; padding:2px 16px 14px; }
 .peek-row { display:flex; align-items:center; gap:8px; }
-.peek-input { flex:1; min-width:0; display:flex; align-items:center; box-sizing:border-box; height:40px; padding:0 12px; border:1px solid #a8b9dc; border-radius:10px; font-size:14px; color:#8a97ad; background:#fff; }
+.peek-input { flex:1; min-width:0; display:flex; align-items:center; box-sizing:border-box; height:40px; padding:0 12px; border:1px solid #dce3ef; border-radius:10px; font-size:14px; color:#52617b; background:#f4f6fa; }
 .peek-go { padding:0 6px; font-size:13px; line-height:1; }
 /* 固定高度：切「校园/找地点/步行路线」时面板高度不变，画布尺寸就不会跳，避免闪一下 */
 .panel-scroll { box-sizing:border-box; height:clamp(150px,29vh,218px); }
@@ -131,10 +131,11 @@ canvas { width:100%; height:100%; display:block; }
   .header { gap:6px; padding-right:12px; padding-left:12px; }
   .brand-name { font-size:12px; letter-spacing:0; }
   .tool-group button { width:32px; min-width:32px; }
+  .route-guide-scroll { max-height:none; }
 }
 
-@media (orientation:portrait) {
-  #panel-route { max-height:none; overflow:visible; }
+/* 侧栏启用前仍使用底部选点面板；不要让横屏宽度放大文字和按钮。 */
+@media (orientation:portrait), (max-width:539px) {
   #panel-route .endpoints,
   #panel-route .picker-row { gap:8px; }
   #panel-route .picker-row button,
@@ -144,7 +145,11 @@ canvas { width:100%; height:100%; display:block; }
   }
   #panel-route .picker-row .endpoint { justify-content:flex-start; padding:0 8px; font-size:14px; }
   #panel-route .endpoint .tag { margin-right:7px; padding:2px 5px; font-size:12px; }
-  .route-guide-scroll { height:clamp(190px,31vh,228px); }
+}
+
+@media (orientation:portrait) {
+  #panel-route { max-height:none; overflow:visible; }
+  .route-guide-scroll { height:auto; max-height:clamp(210px,38vh,248px); }
   #panel-route .route-top .meta { font-size:12px; }
   #panel-route .instruction {
     align-items:flex-start; gap:8px; padding:10px 12px;
@@ -171,7 +176,7 @@ canvas { width:100%; height:100%; display:block; }
   .campus-bar { padding:0 12px 4px; }
   .campuses button { min-height:32px; font-size:13px; padding:2px 8px; }
   .workspace { flex-direction:row; }
-  .dock { display:flex; flex-direction:column; width:38%; min-width:238px; max-width:360px; min-height:0; border-left:1px solid #dce3ef; }
+  .dock { display:flex; flex-direction:column; width:39%; min-width:248px; max-width:360px; min-height:0; border-left:1px solid #dce3ef; }
   .panel-scroll,.finder { max-height:none; min-height:0; flex:1; height:0; }
   .panel { padding:8px 10px; }
   .panel button { min-height:36px; font-size:13px; padding:4px 7px; }
@@ -236,3 +241,108 @@ canvas { width:100%; height:100%; display:block; }
 .peek-tip { font-size:12px; line-height:1.5; color:#8a97ad; }
 
 .peek-note { font-size:11px; line-height:1.5; color:#a6b0c2; }
+
+/* 列表自身滚动：让结果区在抽屉高度封顶时继续收缩，最后一行不被安全区裁掉。 */
+.dock-finder { display:flex; flex-direction:column; }
+.dock-finder .grip { flex:none; }
+.dock-finder .finder,.dock-finder .finder-results { flex:0 1 auto; min-height:0; }
+
+/* 横屏侧栏与画布并排：不沿用竖屏抽屉的高度、动画或 62% 上限。
+   外层预留左右刘海，底部安全区仍由 .dock 单独承担。 */
+@media (orientation:landscape) and (min-width:540px) {
+  .page { padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right); }
+  .dock {
+    height:100% !important;
+    max-height:100%; transition:none; border-radius:0;
+  }
+  .dock.dock-auto { max-height:100%; }
+  .grip { flex:none; }
+  .grip-row,.peek,.finder,.panel,.place-card { padding-left:12px; padding-right:12px; }
+  .grip-row,.place-actions,.row,.endpoints,.picker-row { gap:6px; }
+  .chips { margin:0 -12px 4px; }
+  .chips-row { padding:0 12px; }
+  .dock-auto .finder,.dock-auto .finder-results,.dock-auto .panel-scroll,.place-body {
+    flex:1 1 0; height:0; min-height:0; max-height:none;
+  }
+  .dock-auto .panel,.dock-auto .step-list { max-height:none; overflow:visible; }
+  .place-card { flex:1 1 0; }
+  .place-actions button { padding:0 2px; font-size:12px; }
+  .panel .tag { margin-right:4px; padding:2px 4px; }
+  .panel button { padding:4px; min-height:40px; }
+  /* 横屏侧栏宽度封顶，地点名与点击区不再随整个视口的 rpx 放大。 */
+  #panel-route .picker-row button,
+  #panel-route .endpoints > button {
+    display:flex; align-items:center; justify-content:center;
+    min-width:44px; min-height:44px; line-height:20px; white-space:nowrap;
+  }
+  #panel-route .picker-row .endpoint {
+    justify-content:flex-start; padding:0 6px; font-size:14px;
+  }
+  /* 横屏侧栏为楼栋编号保留第二行；两行仍在 44px 点击区内。 */
+  #panel-route .endpoint .endpoint-name {
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+    white-space:normal; word-break:break-all; line-height:18px; max-height:36px;
+  }
+  .route-actions button { min-width:0; white-space:nowrap; }
+  .row { margin-top:3px; }
+  .picker-row+.picker-row { margin-top:6px; }
+  .instruction { padding:4px 0; }
+  .step-list { margin-top:4px; }
+}
+/* 矮屏优先保留列表可视行数，搜索和范围开关并排；路线选点仍保留起终点标题。 */
+@media (orientation:landscape) and (min-width:540px) and (max-height:355px) {
+  .grip { min-height:42px; padding:9px 0; }
+  .grip .grip-bar { display:none; }
+  .place-grip { height:18px; }
+  .place-card { gap:6px; padding-bottom:6px; }
+  .place-name { font-size:16px; }
+  .finder-search .finder-header { display:flex; flex-direction:row-reverse; align-items:center; gap:4px; }
+  .finder-search .finder-heading { flex:none; }
+  .finder-search .finder-title { display:none; }
+  .finder-search .finder-input { flex:1; min-width:0; }
+  .finder-search .finder-action { padding:3px 4px; }
+  .chips { margin-bottom:0; height:36px; }
+  .chips-row { height:36px; }
+  .panel { padding-top:2px; padding-bottom:4px; }
+}
+
+.route-top .cruise-speed { display:flex; align-items:center; justify-content:center; width:48px; min-height:44px; padding:0; background:#edf1fa; border-radius:10px; }
+.route-top .cruise-action { display:flex; align-items:center; justify-content:center; padding:0 12px; background:#25408f; color:#fff; border-radius:10px; }
+
+@media (max-width:390px) {
+  .header.orbit-active .brand-name { font-size:12px; letter-spacing:0; }
+  .header.orbit-active { gap:4px; padding-left:10px; padding-right:10px; }
+  .header.orbit-active .tool-group button { width:30px; min-width:30px; font-size:11px; }
+  .header.orbit-active .tool-group .scale { font-size:17px; }
+  .header.orbit-active .tool-group .orbit-dir { font-size:15px; }
+}
+@media (max-width:335px) {
+  .header.orbit-active .emblem { width:18px; height:18px; }
+  .header.orbit-active .tool-group button { width:26px; min-width:26px; font-size:10px; }
+  .header.orbit-active .tool-group .scale { font-size:15px; }
+  .header.orbit-active .tool-group .orbit-dir { font-size:14px; }
+}
+
+.route-top .edit-places { display:flex; align-items:center; justify-content:center; min-height:40px; padding:0 12px; border-radius:10px; background:#edf1fa; }
+.peek-go { font-weight:600; }
+.route-presets { display:flex; align-items:center; gap:8px; margin-top:8px; }
+.route-presets-label { flex:none; font-size:12px; color:#6b7891; white-space:nowrap; }
+.route-presets-scroll { flex:1; min-width:0; height:32px; }
+.route-presets-row { display:flex; align-items:center; gap:6px; height:32px; }
+.route-preset-chip { flex:none; min-height:28px; height:28px; padding:0 10px; border-radius:14px; background:#f1f4fa; color:#25408f; font-size:12px; line-height:28px; white-space:nowrap; }
+@media (orientation:portrait) and (max-width:350px) {
+  .grip-row { gap:4px; }
+  .grip-hint { font-size:11px; }
+}
+
+.place-card .place-head { align-items:center; }
+.place-card .place-meta { margin-top:-8px; flex:none; }
+.place-meta .place-cat { flex:1; min-width:0; overflow-wrap:anywhere; }
+.place-tool { flex:none; display:flex; align-items:center; justify-content:center; min-width:48px; min-height:40px; margin:0; padding:0 6px; box-sizing:border-box; color:#25408f; background:transparent; font-size:13px; font-weight:550; }
+.place-tool.saved { color:#14664d; }
+.route-secondary .route-link { padding:0 2px; min-width:0; white-space:nowrap; }
+/* 窄横屏侧栏(540–640)四个操作键时「全部步骤」只余 0.2px：收紧字号与间距，避免文字压邻键 */
+@media (orientation:landscape) and (min-width:540px) and (max-width:640px) {
+  #panel-route .route-secondary { gap:4px; }
+  #panel-route .route-secondary button { font-size:12px; }
+}

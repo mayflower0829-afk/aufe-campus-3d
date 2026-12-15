@@ -2,12 +2,19 @@
   <view class="feedback-layout">
     <view class="feedback-card">
       <view class="feedback-heading">
-        <text class="feedback-title">一起补地图</text>
+        <text class="feedback-title">{{place?'地点纠错':'一起补地图'}}</text>
         <text wx:if="{{campusName}}" class="feedback-campus" aria-label="当前查看 {{campusName}}">{{campusName}}</text>
       </view>
+      <block wx:if="{{place}}">
+        <text class="feedback-intro">{{place}}</text>
+        <text class="feedback-note">复制地点后，粘贴到微信反馈里。请告诉我哪里标错了，方便的话也可以附上门牌或入口照片。</text>
+        <button class="feedback-action copy-place" bindtap="copyPlace">复制地点信息</button>
+      </block>
+      <block wx:else>
       <text class="feedback-intro">东西校区还有一些地方没标全。如果你发现教室、楼栋或道路标得不准，或者知道漏标的宿舍、快递驿站、充电点，欢迎告诉我。</text>
       <text class="feedback-note">写上校区和附近地标，就能帮我核对。方便的话，也欢迎拍一张门牌或入口照片，或者在地图截图上圈出位置。谢谢你帮忙！</text>
-      <text class="feedback-signature">—— 开发者，安财龙湖西校区 24 届学生</text>
+      <text class="feedback-signature">—— 五月花，开发者</text>
+      </block>
       <button class="feedback-action" open-type="feedback" hover-class="feedback-action-pressed"><text>填写地图建议</text></button>
     </view>
     <view wx:if="{{developerContacts.length}}" class="feedback-card contact-card">

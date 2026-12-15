@@ -2259,8 +2259,8 @@ function showWalkingRoute(route, group) {
   const overlayMaterial = color => new THREE.MeshBasicMaterial({
     color:new THREE.Color(color).convertSRGBToLinear(),toneMapped:false,fog:false, transparent:true, depthTest:false, depthWrite:false, side:THREE.DoubleSide
   });
-  const material = overlayMaterial('#6e9fb1');
-  const radius = 1.50, height = 0.65;
+  const material = overlayMaterial('#143fc4');
+  const radius = 2.1, height = 0.65;
   const joints = new THREE.InstancedMesh(new THREE.CircleGeometry(radius,12).rotateX(-Math.PI/2),material,route.points.length);
   const frame = new THREE.Matrix4();
   route.points.forEach(([x,z],i)=>joints.setMatrixAt(i,frame.makeTranslation(x,height,z)));
@@ -2290,7 +2290,7 @@ function showWalkingRoute(route, group) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   overlay.add(new THREE.Mesh(geometry,material));
-  const section = new THREE.Mesh(geometry.clone(),overlayMaterial('#0055a1'));
+  const section = new THREE.Mesh(geometry.clone(),overlayMaterial('#d94b00'));
   section.name = 'guide-section';
   section.userData.offsets = offsets;
   section.renderOrder = 1;
@@ -2607,7 +2607,15 @@ function addTrees(campus, group) {
       const localX = c * dx + s * dz, localZ = c * dz - s * dx;
       // 校门中部的通行带与门前斑马线留空。
       if (b.cat === '校门' && Math.abs(localX) < b.w / 2 + 2 && Math.abs(localZ) < b.d / 2 + 14) return true;
-      if (Math.abs(localX) < ex && Math.abs(localZ) < ez) return true;
+      const parts = b.detail && b.detail.parts;
+      if (parts && parts.length) {
+        // L 形/折角楼的包围盒会把内院也框进去（如明理楼 F3/F4），按实际墙线判断，内院才种得了树。
+        for (let k = 0; k < parts.length; k++) {
+          const pt = parts[k];
+          if (Math.abs(localX - (pt.dx || 0)) < pt.w / 2 + p &&
+              Math.abs(localZ - (pt.dz || 0)) < pt.d / 2 + p) return true;
+        }
+      } else if (Math.abs(localX) < ex && Math.abs(localZ) < ez) return true;
       const plaza = b.detail?.plaza;
       if (plaza && Math.abs(localX-(plaza.dx || 0)) < plaza.w/2+p &&
           Math.abs(localZ-(plaza.dz || 0)) < plaza.d/2+p) return true;
@@ -3178,6 +3186,12 @@ selRing.rotation.x = -Math.PI / 2;
 selRing.position.y = 0.6;
 selRing.renderOrder = 4;
 selRing.visible = false;
+const selOuterRing = new THREE.Mesh(
+  new THREE.RingGeometry(1.06, 1.13, 64),
+  new THREE.MeshBasicMaterial({ color:0x4da3ff, transparent:true, opacity:.48, side:THREE.DoubleSide, depthWrite:false })
+);
+selOuterRing.renderOrder = 4;
+selRing.add(selOuterRing);
 group.add(selRing);
 function setSelected(b) {
   if (!b) { selRing.visible = false; return; }

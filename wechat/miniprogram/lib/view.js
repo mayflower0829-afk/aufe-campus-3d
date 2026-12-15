@@ -1,5 +1,5 @@
 const THREE=require('./three');
-const {canvasTexture}=require('./textures');
+const {makeCanvas,canvasTexture}=require('./textures');
 const buildScene=require('./model');
 const {school,buildings}=require('./data');
 const campuses=school.campuses;
@@ -42,13 +42,14 @@ class CampusView{
     this.dayGround=new THREE.Color('#84947a');this.nightGround=new THREE.Color('#1a2530');
     this.daySun=new THREE.Color('#ffefce');this.nightSun=new THREE.Color('#9fb6d8');
     this.dayLamp=new THREE.Color('#c8d2cc');this.nightLamp=new THREE.Color('#ffdf9e');
+    this.dayLampEmissive=new THREE.Color('#000000');this.nightLampEmissive=new THREE.Color('#ffcf70');
     this.target=new THREE.Vector3();this.ray=new THREE.Raycaster();
     // 机位是否已在本帧更新过：transform 已经算过就不必在 draw 里再算一遍，
     // 拖拽时每帧能省掉一次 lookAt + 矩阵求逆，低端机掉帧主要来自这里。
     this.camFresh=false;
     // 环游状态显式初始化：不给默认值的话 stopOrbit 的 `if(!this.orbitOn)` 靠 undefined 兜底，
     // 外部（页面 / 回归用例）读 orbitOn 会拿到 undefined 而不是 false。
-    this.orbitOn=false;this.orbitSpeed=1;this.orbitDir=1;this.orbitTimer=null;this.orbitLast=0;
+    this.orbitGeneration=null;this.orbitOn=false;this.orbitSpeed=1;this.orbitDir=1;this.orbitTimer=null;this.orbitLast=null;
     this.ground=new THREE.Plane(new THREE.Vector3(0,1,0),0);
     this.requestFrame=canvas.requestAnimationFrame?.bind(canvas);
     this.cancelFrame=canvas.cancelAnimationFrame?.bind(canvas);
@@ -89,6 +90,7 @@ class CampusView{
     if(this.model){this.limitCamera();this.positionCamera();this.renderer.render(this.scene,this.camera);}
   }
   updateProjection(){
+    this.sizeDemoMarker();
     this.cropTop=clamp(this.cropTop||0,0,this.fullHeight-this.height);
     this.camera.setViewOffset(this.width,this.fullHeight,0,this.cropTop,this.width,this.height);
   }
@@ -235,33 +237,43 @@ class CampusView{
     if(dir!=null)this.orbitDir=dir<0?-1:1;
     const next=Boolean(on);
     if(this.orbitOn===next)return;
+    this.orbitGeneration=next?{}:null;
     this.orbitOn=next;
     clearTimeout(this.orbitTimer);this.orbitTimer=null;
-    this.orbitLast=0;
+    this.orbitLast=null;
     if(!next)return;
+    // 定时器 ID 可能复用。每次开启独立一代，每个回调只消费一次。
+    const generation=this.orbitGeneration;
+    const arm=()=>{
+      if(this.orbitGeneration!==generation||!this.orbitOn)return;
+      let consumed=false;
+      this.orbitTimer=setTimeout(()=>{
+        if(consumed||this.orbitGeneration!==generation||!this.orbitOn)return;
+        consumed=true;
+        tick();
+      },33);
+    };
     const tick=()=>{
       this.orbitTimer=null;
-      if(!this.orbitOn)return;
       if(!this.loading&&this.model){
         this.cancelTween();
         // 增量按真实 delta 折算（与 1.1.4 惯性同一套思路）：定时器被系统节流、
         // 或主线程忙于建园/贴图时，一圈耗时仍按墙钟走，不会「设备越慢转得越慢」。
-        // 上限 120ms：退后台再回来不会一下子跳过去一大段。
+        // 回拨时停一帧并重新计时，后台恢复时最多推进 120ms。
         const now=Date.now();
-        const dt=this.orbitLast?Math.min(120,now-this.orbitLast):33;
+        const dt=this.orbitLast==null?33:Math.max(0,Math.min(120,now-this.orbitLast));
         this.orbitLast=now;
         this.angle+=.0042*(dt/33)*(this.orbitSpeed||1)*(this.orbitDir||1);
         this.camFresh=false;
         this.draw();
       }
-      this.orbitTimer=setTimeout(tick,33);
+      arm();
     };
-    this.orbitTimer=setTimeout(tick,33);
+    arm();
   }
   stopOrbit(){
     if(!this.orbitOn)return;
-    this.orbitOn=false;
-    clearTimeout(this.orbitTimer);this.orbitTimer=null;
+    this.setOrbit(false);
     if(this.onOrbitStop)this.onOrbitStop();
   }
   placeHome(){
@@ -281,6 +293,7 @@ class CampusView{
     this.distance=Math.max((Math.max(horizontal,vertical)+nearEdge)*padding,horizontal*1.02,vertical*1.02);
   }
   limitCamera(){
+    if(this.walkMarker)return;
     const [w,h]=this.campus.size;
     this.target.x=clamp(this.target.x,-w*.55,w*.55);
     this.target.z=clamp(this.target.z,-h*.55,h*.55);
@@ -293,7 +306,7 @@ class CampusView{
     this.camera.position.set(this.target.x+r*Math.sin(this.angle),this.target.y+this.distance*Math.cos(this.pitch),this.target.z+r*Math.cos(this.angle));
     this.camera.lookAt(this.target);this.camera.updateMatrixWorld();
     // 近裁剪面同时受视线高度和到目标的距离约束，避免贴脸的建筑被切掉。
-    const near=clamp(Math.min((this.camera.position.y-(this.highestRoof||0))*.32,this.distance*.12),3,40);
+    const near=this.walkMarker ? 0.35 : clamp(Math.min((this.camera.position.y-(this.highestRoof||0))*.32,this.distance*.12),3,40);
     const far=Math.min(5900,this.distance+1600);
     if(this.camera.near!==near||this.camera.far!==far){
       this.camera.near=near;this.camera.far=far;
@@ -309,20 +322,31 @@ class CampusView{
     const gesture=Date.now()<(this.gestureUntil||0);
     // 手势期间冻结标签：127 个 sprite 逐个 project 在低端机上是实打实的开销，
     // 手指还按着屏幕时标签也看不清，等松手再一次性算完（见 gestureUntil 延时重绘）。
-    const remaining=this.model.updateLabels(this.loading?0:3,this.width,this.height,gesture&&!this.loading);
+    const holdLabels=this.walkMotion&&Date.now()<(this.walkLabelTime||0);
+    if(this.walkMotion&&!holdLabels)this.walkLabelTime=Date.now()+120;
+    const remaining=this.model.updateLabels(this.loading?0:3,this.width,this.height,!!holdLabels||gesture&&!this.loading);
     const t0=Date.now();
     this.renderer.render(this.scene,this.camera);
     // 建园阶段不调分辨率：自适应触发的重建会额外渲染一整帧，反而拖慢加载
-    if(!this.loading)this.adapt(Date.now()-t0);
+    if(!this.loading&&!this.walkMarker)this.adapt(Date.now()-t0);
     if(animating&&!this.nightTimer){
       this.nightTimer=setTimeout(()=>{this.nightTimer=null;this.queueDraw();},40);
     }
-    if(remaining&&!this.loading&&this.labelTimer==null){
-      this.labelTimer=setTimeout(()=>{
-        this.labelTimer=null;
-        if(this.model)this.queueDraw();
-      },Math.max(48,(this.gestureUntil||0)-Date.now()));
-    }
+    if(remaining&&!this.loading)this.scheduleLabelFill(Math.max(24,(this.gestureUntil||0)-Date.now()));
+  }
+  // 标签贴图分批补齐：每批只算标签、不渲染，全部补完再重绘一次。
+  // 原来的做法是每批都整屏重绘（实测 8 批 = 8 次渲染、约 490ms 才补完），
+  // 中间那些帧画面并没有别的变化，纯属白渲染。
+  scheduleLabelFill(delay){
+    if(this.labelTimer!=null)return;
+    this.labelTimer=setTimeout(()=>{
+      this.labelTimer=null;
+      if(!this.model||this.loading)return;
+      // 手势与巡航期间标签必须冻结（见 draw 的 holdLabels），不能在这里自己算
+      if(this.walkMotion||Date.now()<(this.gestureUntil||0)){this.queueDraw();return;}
+      if(this.model.updateLabels(3,this.width,this.height,false))this.scheduleLabelFill(24);
+      else this.queueDraw();
+    },delay);
   }
   setNight(on){
     const next=Boolean(on);
@@ -359,7 +383,10 @@ class CampusView{
       }
     }
     for(const m of state.windowMats)m.emissiveIntensity=t*2.4;
-    for(const m of state.lampMats)m.color.copy(this.dayLamp).lerp(this.nightLamp,t);
+    for(const m of state.lampMats){
+      m.color.copy(this.dayLamp).lerp(this.nightLamp,t);
+      if(m.emissive){m.emissive.copy(this.dayLampEmissive).lerp(this.nightLampEmissive,t);m.emissiveIntensity=t*1.6;}
+    }
   }
   // 帧耗时滑动平均：持续超 24 ms 就降一档像素比，长期富余再升回去。
   adapt(cost){
@@ -379,7 +406,33 @@ class CampusView{
     if(this.frameId!=null)return;
     this.frameId=this.requestFrame(()=>{
       this.frameId=null;
-      if(this.model)this.draw();
+      if(!this.model)return;
+      const reset=this.walkReset;
+      if(reset&&this.walkMarker){
+        const t=clamp((Date.now()-reset.start)/320,0,1);
+        const left=1-t*t*(3-2*t);
+        const camera=this.walkCamera;
+        camera.yaw=reset.yaw*left;
+        camera.range=23.32+(reset.range-23.32)*left;
+        camera.tilt=1.03+(reset.tilt-1.03)*left;
+        this.positionWalk(this.walkMarker.pointAt(this.walkAt),0,true);
+        if(t<1)this.queueDraw();else this.walkReset=null;
+      }
+      const move=this.walkMotion;
+      if(move){
+        const now=Date.now();
+        const elapsed=now-move.last;
+        if(elapsed<12&&elapsed>=0){this.queueDraw();return;}
+        const t=clamp((now-move.start)/move.duration,0,1);
+        const at=move.from+(move.to-move.from)*t;
+        move.last=now;
+        // 转向跟随实际推进距离，倍速切换不改变同一路口的镜头轨迹。掉帧后限制单帧转角。
+        const travelMs=(at-this.walkAt)*1000/15;
+        this.placeWalk(this.walkMarker,at,this.walkMarker.pointAt(at),clamp(travelMs,0,80));
+        if(t>=1)this.walkMotion=null;
+        else this.queueDraw();
+      }
+      this.draw();
     });
   }
   // dPitch: 双指上下拖动调整俯仰，实现真正的多方位 3D 视角
@@ -482,10 +535,215 @@ class CampusView{
     this.tween={from,to,start:Date.now(),ms:260};
     this.stepTween();
   }
-  clearRoute(){release(this.overlay);this.overlay=null;}
-  showRoute(route){
+  // A fixed-size play badge marks the offline simulation, not a GPS fix.
+  // Its sole owner is the route overlay, never a cached campus model.
+  setDemoMarker(point){
+    if(!this.overlay||!this.model||!Array.isArray(point)||point.length!==2||
+       !Number.isFinite(point[0])||!Number.isFinite(point[1])||
+       !Number.isFinite(Math.fround(point[0]))||!Number.isFinite(Math.fround(point[1]))){
+      this.clearDemoMarker();return false;
+    }
+    if(this.walkMarker)return true;
+    if(!this.demoMarker){
+      if(this.demoUnavailable)return false;
+      let map,material,badge;
+      try{
+        // Endpoint labels sit above the route; keep the play disc below it.
+        // Transparent gap at the tip preserves the actual turn/endpoint.
+        const canvas=makeCanvas(96,208), ctx=canvas.getContext('2d');
+        for(const [half,tip,color] of [[18,16,'#342252'],[12,33,'#ffffff']]){
+          ctx.beginPath();ctx.moveTo(48,tip);ctx.lineTo(48-half,135);
+          ctx.lineTo(48+half,135);ctx.closePath();ctx.fillStyle=color;ctx.fill();
+        }
+        for(const [r,color] of [[46,'#342252'],[41,'#ffffff'],[34,'#7733bd']]){
+          ctx.beginPath();ctx.arc(48,160,r,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();
+        }
+        ctx.beginPath();ctx.moveTo(39,142);ctx.lineTo(66,160);ctx.lineTo(39,178);
+        ctx.closePath();ctx.fillStyle='#ffffff';ctx.fill();
+        map=canvasTexture(canvas,null);
+        material=new THREE.SpriteMaterial({
+          map,sizeAttenuation:false,transparent:true,
+          depthTest:false,depthWrite:false,toneMapped:false,fog:false
+        });
+        badge=new THREE.Sprite(material);
+        badge.name='guide-demo';badge.renderOrder=9;
+        badge.center.set(.5,1);
+        const ndc=new THREE.Vector3();
+        badge.onBeforeRender=(_renderer,_scene,camera)=>{
+          // Flip only vertically at the bottom edge, never reverse play.
+          ndc.setFromMatrixPosition(badge.matrixWorld).project(camera);
+          // CSS pixels in the cropped viewport. Switch before the 52px
+          // sprite clips, then require 8px extra room before returning.
+          const bottom=(1+ndc.y)*this.height/2;
+          const above=bottom<54||(badge.center.y===0&&bottom<62&&this.height-bottom>=54);
+          badge.center.y=above?0:1;
+          map.repeat.y=above?-1:1;map.offset.y=above?1:0;
+        };
+        this.overlay.add(badge);this.demoMarker=badge;
+      }catch(e){
+        // Optional badge: retry only on a new route, never every frame.
+        this.demoUnavailable=true;
+        if(badge&&badge.parent)badge.parent.remove(badge);
+        if(material)material.dispose();
+        if(map)map.dispose();
+        return false;
+      }
+    }
+    this.demoMarker.position.set(point[0],.85,point[1]);
+    this.sizeDemoMarker();
+    this.queueDraw();
+    return true;
+  }
+  // 巡航沿路线弧长前视。相机朝向和位置共用同一时钟，不另开定时器。
+  followWalk(marker,along,point,speed=1){
+    if(!this.model||!this.overlay||!marker||!point)return;
+    if(this.walkMarker===marker&&this.requestFrame){
+      if(this.walkTo===along)return;
+      const now=Date.now();
+      // 低帧率设备可能在一次绘制前收到多次采样，保留未绘制的时间。
+      const pending=this.walkMotion;
+      this.walkMotion={from:this.walkAt,to:along,start:pending?Math.min(now,pending.last):now,last:pending?.last??now-16,
+        duration:clamp((along-this.walkTo)*1000/(15*speed),16,100/speed)};
+    }else{
+      this.placeWalk(marker,along,point,16);
+    }
+    this.walkTo=along;
+    this.queueDraw();
+  }
+  pauseWalk(){
+    this.walkMotion=null;
+    this.walkTo=this.walkAt;
+  }
+  // 只改变相对路线的机位，不改路径采样时钟。暂停时也可即时查看四周。
+  recenterWalk(){
+    if(!this.walkCamera||!this.walkMarker)return;
+    if(!this.requestFrame){this.adjustWalk({preset:'ground'});return;}
+    const {tilt,range,yaw}=this.walkCamera;
+    this.walkReset={start:Date.now(),tilt,range,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw))};
+    this.queueDraw();
+  }
+  adjustWalk({preset,ratio=1,yaw=0,pitch=0}){
+    if(!this.walkMarker)return;
+    this.walkReset=null;
+    const camera=this.walkCamera;
+    if(preset){
+      const [tilt,range]=({home:[.34,110],top:[.06,65],angle:[Math.PI/4,42],ground:[1.03,23.32]})[preset];
+      Object.assign(camera,{tilt,range,yaw:0});
+    }else{
+      camera.range=clamp(camera.range/ratio,14,150);
+      camera.tilt=clamp(camera.tilt+pitch,.04,1.14);
+      camera.yaw+=yaw;
+    }
+    this.positionWalk(this.walkMarker.pointAt(this.walkAt),0,true);
+    this.queueDraw();
+  }
+  placeWalk(marker,along,point,dt){
+    this.walkAt=along;
+    const back=marker.pointAt(Math.max(0,along-3));
+    const ahead=marker.pointAt(Math.min(marker.length,along+10));
+    if(!back||!ahead)return;
+    const dx=ahead[0]-back[0],dz=ahead[1]-back[1];
+    const first=this.walkMarker!==marker;
+    if(first){
+      this.cancelTween();
+      this.centerProjection();
+      this.walkHome={target:this.target.clone(),angle:this.angle,pitch:this.pitch,distance:this.distance,framing:this.framing};
+      this.framing=null;
+      this.walkMarker=marker;
+      this.fastMode(true);
+      this.walkArrow=new THREE.Group();
+      for(const [scale,color,order] of [[1.24,0xffffff,8],[1,0x073fbd,9]]){
+        const geo=new THREE.BufferGeometry();
+        geo.setAttribute('position',new THREE.Float32BufferAttribute([
+          0,0,-1.65, -1,0,1, 0,0,.52, 0,0,-1.65, 0,0,.52, 1,0,1
+        ],3));
+        const mat=new THREE.MeshBasicMaterial({color:new THREE.Color(color).convertSRGBToLinear(),
+          side:THREE.DoubleSide,transparent:true,depthTest:false,depthWrite:false,fog:false,toneMapped:false});
+        const mesh=new THREE.Mesh(geo,mat);
+        mesh.scale.setScalar(scale);mesh.renderOrder=order;
+        this.walkArrow.add(mesh);
+      }
+      this.walkArrow.renderOrder=6;
+      this.overlay.add(this.walkArrow);
+      this.walkBlocks=buildings.filter(b=>b.campus===this.campus.id&&b.h>3&&b.cat!=='校门').map(b=>{
+        const rotated=Math.abs(b.rot)%180===90;
+        return {x:b.x,z:b.z,h:b.h,w:(rotated?b.d:b.w)/2+1,d:(rotated?b.w:b.d)/2+1};
+      });
+    }
+    if(first||!this.walkCamera)this.walkCamera={tilt:Math.atan2(20,12),range:Math.hypot(20,12),yaw:0,heading:this.angle};
+    this.angle=this.walkCamera.heading;
+    if(Math.hypot(dx,dz)>.05){
+      const yaw=Math.atan2(-dx,-dz),delta=yaw-this.angle;
+      const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
+      this.angle+=first?turn:clamp(turn*(1-Math.exp(-dt/190)),-.0026*dt,.0026*dt);
+      // 箭头平滑预告弯道，保持在镜头前方，过正南时不反向转整圈。
+      const leadAngle=yaw-this.angle;
+      const heading=this.angle+clamp(Math.atan2(Math.sin(leadAngle),Math.cos(leadAngle)),-.42,.42);
+      const deltaArrow=heading-this.walkArrow.rotation.y;
+      this.walkArrow.rotation.y=first?heading:this.walkArrow.rotation.y+
+        Math.atan2(Math.sin(deltaArrow),Math.cos(deltaArrow))*(1-Math.exp(-dt/75));
+    }
+    this.walkCamera.heading=this.angle;
+    this.positionWalk(point,dt,first);
+  }
+  positionWalk(point,dt,first){
+    const {tilt,range,yaw,heading}=this.walkCamera;
+    this.angle=heading+yaw;
+    const back=Math.sin(tilt)*range;
+    const sx=Math.sin(this.angle),sz=Math.cos(this.angle);
+    // 背后有楼时提高视角，避免转弯时镜头落入楼内。
+    let lift=0;
+    for(const b of this.walkBlocks){
+      // 根据当前机位距离筛选附近建筑。
+      const {w,d}=b;
+      if(Math.abs(point[0]-b.x)>w+back+9||Math.abs(point[1]-b.z)>d+back+9)continue;
+      for(let t=back;t>0;t-=2){
+        const gap=Math.max(Math.abs(point[0]+sx*t-b.x)-w,Math.abs(point[1]+sz*t-b.z)-d);
+        if(gap<9)lift=Math.max(lift,12+Math.max(0,b.h-6)*clamp(1-gap/9,0,1));
+        if(gap<=0)break;
+      }
+    }
+    const desiredHeight=Math.max(7,Math.cos(tilt)*range,lift);
+    // 出弯后缓降，避免贴近楼角时反复起伏。
+    this.walkHeight=first?desiredHeight:Math.max(desiredHeight,
+      desiredHeight+(this.walkHeight-desiredHeight)*Math.exp(-dt/650));
+    const lead=Math.min(7,back*.35,12*this.height/this.fullHeight);
+    this.target.set(point[0]-lead*sx,0,point[1]-lead*sz);
+    this.pitch=Math.atan2(back+lead,this.walkHeight);
+    this.distance=Math.hypot(back+lead,this.walkHeight);
+    this.walkArrow.position.set(point[0],.95,point[1]);
+    this.walkArrow.scale.setScalar(Math.min(2,this.distance/30));
+    this.camFresh=false;
+  }
+  endWalk(){
+    this.walkReset=null;
+    this.walkMotion=null;
+    if(!this.walkMarker)return;
+    const home=this.walkHome;
+    this.target.copy(home.target);
+    this.angle=home.angle;this.pitch=home.pitch;this.distance=home.distance;this.framing=home.framing;
+    this.walkCamera=this.walkMarker=this.walkHome=this.walkBlocks=null;
+    release(this.walkArrow);this.walkArrow=null;
+    this.camFresh=false;
+    this.centerProjection();
+    if(this.framing)this.fit();
+    this.fastMode(false);
+  }
+  sizeDemoMarker(){
+    if(!this.demoMarker)return;
+    const unit=Math.tan(this.camera.fov*Math.PI/360)/this.fullHeight;
+    this.demoMarker.scale.set(48*unit,104*unit,1);
+  }
+  clearDemoMarker(){
+    if(this.walkMarker){this.endWalk();if(this.model)this.queueDraw();}
+    if(!this.demoMarker)return;
+    release(this.demoMarker);this.demoMarker=null;
+    if(this.model)this.queueDraw();
+  }
+  clearRoute(){this.endWalk();release(this.overlay);this.overlay=null;this.demoMarker=null;this.demoUnavailable=false;}
+  showRoute(route,fit=true){
     this.clearRoute();this.overlay=this.model.showWalkingRoute(route,this.model.group);
-    this.frame(route.points);
+    if(fit)this.frame(route.points);
   }
   frame(points){
     this.cancelTween();
@@ -523,7 +781,8 @@ class CampusView{
   dispose(){
     clearTimeout(this.buildTimer);clearTimeout(this.labelTimer);clearTimeout(this.nightTimer);
     clearTimeout(this.tweenTimer);this.tween=null;
-    clearTimeout(this.orbitTimer);this.orbitTimer=null;this.orbitOn=false;this.orbitLast=0;
+    this.orbitGeneration=null;
+    clearTimeout(this.orbitTimer);this.orbitTimer=null;this.orbitOn=false;this.orbitLast=null;
     if(this.frameId!=null&&this.cancelFrame)this.cancelFrame(this.frameId);
     this.clearRoute();release(this.scene);
     // 缓存的校区已摘离 scene，release(scene) 覆盖不到，逐个释放避免内存泄漏

@@ -1,11 +1,15 @@
 const developerContacts = require('./developer-contacts');
 
 Page({
-  data: { campusName: '', developerContacts },
+  data: { campusName: '', place: '', developerContacts },
 
-  onLoad({ campus } = {}) {
+  copyPlace(){
+    if(this.data.place)wx.setClipboardData({data:this.data.campusName+' · '+this.data.place});
+  },
+  onLoad({ campus, id } = {}) {
     if (campus === 'east' || campus === 'west') {
-      this.setData({ campusName: campus === 'east' ? '龙湖东校区' : '龙湖西校区' });
+      const b=id&&require('../../lib/data').buildings.find(item=>item.id===id&&item.campus===campus);
+      this.setData({ place:b?b.name+' · '+b.id:'', campusName: campus === 'east' ? '龙湖东校区' : '龙湖西校区' });
     }
   }
 });

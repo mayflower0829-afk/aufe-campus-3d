@@ -151,24 +151,29 @@ function findWalkingRoute(graph, start, end) {
   if (from.edge === to.edge) link(first,last,from.edge.name);
   const distances = new Float64Array(links.length).fill(Infinity);
   const previous = new Int32Array(links.length).fill(-1);
-  const visited = new Uint8Array(links.length);
+  // 非负边权。仅扫描已发现但未定距的路口，同距按节点编号保持原路径。
+  const frontier = [first];
   const roadNames = [];
   distances[first] = 0;
-  while (true) {
-    let current = -1, best = Infinity;
-    distances.forEach((value,i) => {
-      if (!visited[i] && value < best) { best = value; current = i; }
-    });
-    if (current < 0) return null;
-    if (current === last) break;
-    visited[current] = 1;
+  while (frontier.length) {
+    let slot = 0;
+    for (let i=1;i<frontier.length;i++) {
+      const a=frontier[i], b=frontier[slot];
+      if (distances[a]<distances[b] || (distances[a]===distances[b] && a<b)) slot=i;
+    }
+    const current=frontier[slot], best=distances[current];
+    frontier[slot]=frontier[frontier.length-1];
+    frontier.pop();
+    if (current===last) break;
     for (const [next,cost,name] of links[current]) {
       if (best+cost >= distances[next]) continue;
+      if (distances[next]===Infinity) frontier.push(next);
       distances[next] = best+cost;
       previous[next] = current;
       roadNames[next] = name;
     }
   }
+  if (!Number.isFinite(distances[last])) return null;
   const route = [], names = [];
   for (let i = last; i !== -1; i = previous[i]) {
     route.push(pathPoints[i]);
@@ -192,7 +197,7 @@ function walkingDirections(route,to) {
     const turn = Math.abs(change) < 0.52 ? '' : change < 0 ? '左转，' : '右转，';
     const roadLabel = roadName ? '沿' + roadName : '';
     const meters = Math.max(1,Math.round(distance/(distance < 15 ? 1 : 5))*(distance < 15 ? 1 : 5));
-    legs.push({text:turn+roadLabel+'向'+direction+'走约 '+meters+' 米',from,to:last,dist:distance});
+    legs.push({turn:turn.slice(0,2),road:roadName||"",direction,text:turn+roadLabel+'向'+direction+'走约 '+meters+' 米',from,to:last,dist:distance});
     previousAngle = angle;
   }
   for (let i=1; i<route.points.length; i++) {
