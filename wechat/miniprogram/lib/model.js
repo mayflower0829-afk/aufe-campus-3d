@@ -426,14 +426,17 @@ function facade(wm, hm, floors, color, accent, style) {
 }
 
 /* 文字标签贴图 */
-function labelTexture(text, cat, accent) {
+function labelTexture(text, cat, accent, scale) {
+  // scale > 1：按倍数放大画布再用矢量文字绘制，近距离时标签不糊（默认 1 与原来逐像素一致）
+  const s = clamp(scale || 1, 1, 2);
   const pad = 26, fs = 46, subFs = 22;
   const c = makeCanvas(64, 64), m = c.getContext('2d');
   m.font = '700 ' + fs + 'px "PingFang SC","Microsoft YaHei",sans-serif';
   const tw = m.measureText(text).width;
   const W = Math.ceil(tw + pad * 2 + 28), H = 118;
-  c.width = W; c.height = H;
+  c.width = Math.round(W * s); c.height = Math.round(H * s);
   const x = c.getContext('2d');
+  x.scale(s, s);
   x.clearRect(0, 0, W, H);
   x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 10; x.shadowOffsetY = 3;
   x.fillStyle = 'rgba(252,249,242,.95)';
@@ -450,7 +453,7 @@ function labelTexture(text, cat, accent) {
   x.fillStyle = 'rgba(22,38,45,.5)';
   x.font = '500 ' + subFs + 'px "PingFang SC","Microsoft YaHei",sans-serif';
   x.fillText(cat || '', 49, H / 2 + 34);
-  const t = canvasTexture(c,null);
+  const t = canvasTexture(c,null, s > 1 ? 576 : 384);
   t.encoding = THREE.sRGBEncoding;
   t.generateMipmaps = false;
   t.minFilter = THREE.LinearFilter;
@@ -3173,12 +3176,17 @@ function updateLabels(textureBudget, w, h, freeze) {
     }
     if (hit) { c.sp.visible = false; continue; }
     placed.push(c);
-    if (!c.sp.material.map) {
+    // 近处标签升级到更高分辨率贴图（只升不降；d>=165 用原分辨率 1，105–165 用 1.25，<105 用 1.5）
+    const have = c.sp.material.map ? (c.it.hiScale || 1) : 0;
+    const want = c.d < 105 ? 1.5 : c.d < 165 ? 1.25 : 1;
+    if (!c.sp.material.map || want > have + 0.01) {
       if (textureBudget <= 0) { more = true; c.sp.visible = false; continue; }
       textureBudget--;
       const b = c.it.b;
-      c.sp.material.map = labelTexture(b.name, b.cat, b.accent).texture;
+      if (c.sp.material.map) c.sp.material.map.dispose();
+      c.sp.material.map = labelTexture(b.name, b.cat, b.accent, want).texture;
       c.sp.material.needsUpdate = true;
+      c.it.hiScale = want;
     }
     c.sp.visible = true;
     // 写回屏幕矩形供 view.pick() 命中：点建筑名字也能选中，不必点在楼体上。

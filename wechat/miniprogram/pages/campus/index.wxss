@@ -324,6 +324,8 @@ canvas { width:100%; height:100%; display:block; }
 }
 
 .route-top .edit-places { display:flex; align-items:center; justify-content:center; min-height:40px; padding:0 12px; border-radius:10px; background:#edf1fa; }
+/* 路线分享：紧跟演示状态，窄屏用更紧的内边距，避免把左侧说明挤换行 */
+.route-top .share-route { padding:4px 4px; font-size:12px; }
 .peek-go { font-weight:600; }
 .route-presets { display:flex; align-items:center; gap:8px; margin-top:8px; }
 .route-presets-label { flex:none; font-size:12px; color:#6b7891; white-space:nowrap; }

@@ -172,6 +172,7 @@ svg{display:block;width:20px;height:20px}
 .info-extra{display:flex;gap:8px;margin-top:8px}
 .info-extra button{flex:1;padding:8px 0;border-radius:10px;font-size:12.5px;font-weight:600;color:#254399;background:rgba(37,67,153,.07);border:1px solid rgba(37,67,153,.14);transition:.2s}
 .info-extra button:hover{background:rgba(37,67,153,.12)}
+.info-extra button.fav-on{background:#225d4b;color:#fff;border-color:#225d4b}
 
 /* ===== 建筑列表 ===== */
 .drawer{
@@ -231,6 +232,10 @@ svg{display:block;width:20px;height:20px}
   box-shadow:0 6px 20px rgba(0,0,0,.18);padding:9px 12px;border-radius:11px;font-size:12px
 }
 .route-status button{white-space:nowrap;color:#254399;font-weight:600;padding:6px}
+.recent-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 0 8px}
+.recent-label{font-size:11px;color:rgba(18,35,43,.5)}
+.recent-chip{min-height:26px;padding:0 9px;border-radius:13px;border:1px solid rgba(18,35,43,.12);background:#fff;color:var(--ink);font-size:12px}
+.recent-chip:hover{background:rgba(18,35,43,.06)}
 .drawer-tip{margin:0;padding:10px 20px calc(16px + var(--safe-b));font-size:11px;color:rgba(18,35,43,.45);border-top:1px solid var(--line)}
 
 /* ===== 提示条 / 弹窗 / 加载 ===== */
@@ -354,6 +359,7 @@ svg{display:block;width:20px;height:20px}
 .guide-extra button{flex:1;min-height:34px;padding:0 6px;color:#254399;font-weight:600;font-size:12.5px;border-radius:8px;background:rgba(37,67,153,.07);border:1px solid rgba(37,67,153,.14)}
 .guide-extra button:hover{background:rgba(37,67,153,.12)}
 .guide-extra button:focus-visible{outline:2px solid #225d4b}
+#btnAutoGuide[aria-pressed="true"]{background:#225d4b;color:#fff;border-color:#225d4b}
 .route-steps li[aria-current=step]{background:#e9f2ed;color:#184d3e;font-weight:650}
 @media(max-height:520px) and (orientation:landscape){#routeStatus{left:auto;right:8px;bottom:8px;width:min(320px,43vw)}}
 
@@ -445,7 +451,8 @@ svg{display:block;width:20px;height:20px}
       <button class="primary" id="btnInfoRoute">导航到这</button>
     </div>
     <div class="info-extra">
-      <button id="btnInfoLink" type="button">复制本页链接（定位这栋楼）</button>
+      <button id="btnInfoFav" type="button" aria-pressed="false">收藏</button>
+      <button id="btnInfoLink" type="button">分享位置</button>
     </div>
   </aside>
 
@@ -494,8 +501,9 @@ svg{display:block;width:20px;height:20px}
       <button id="btnClearRoute" type="button" aria-label="结束并清除路线">结束</button>
     </div>
     <div class="guide-extra">
+      <button id="btnAutoGuide" type="button" aria-pressed="false">自动导览</button>
       <button id="btnCopySteps" type="button">复制步骤</button>
-      <button id="btnShareRoute" type="button">复制路线链接</button>
+      <button id="btnShareRoute" type="button">分享路线</button>
     </div>
   </div>
 
@@ -515,8 +523,9 @@ svg{display:block;width:20px;height:20px}
         <li><b>缩放</b>：双指捏合 / 鼠标滚轮</li>
         <li><b>平移</b>：双指拖动 / 鼠标右键拖动</li>
         <li><b>查看建筑</b>：点建筑或用「搜索」找到楼名，点「看近景」可拉近视角</li>
-        <li><b>步行路线</b>　选「从这里出发」和「导航到这」，或在路线面板点地图设置两端。跟随蓝线箭头，点「下一步」手动查看各路口指引，点「全部步骤」查看全程。</li>
-        <li><b>搜索与分享</b>：搜索框支持楼名、拼音（如 thl / tonghuilou）、门牌号（如 通慧楼101）和校区名；步行指引里可「复制步骤」或「复制路线链接」，带 <code>#from=…&amp;to=…</code> 的链接可直接打开同一条路线。</li>
+        <li><b>步行路线</b>　选「从这里出发」和「导航到这」，或在路线面板点地图设置两端。跟随蓝线箭头，点「下一步」手动查看各路口指引，点「自动导览」按分段距离自动翻步（再点暂停），点「全部步骤」查看全程。</li>
+        <li><b>搜索与分享</b>：搜索框支持楼名、拼音（如 thl / tonghuilou）、门牌号（如 通慧楼101）和校区名；步行指引里可「复制步骤」或「分享路线」，带 <code>#from=…&amp;to=…</code> 的链接可直接打开同一条路线。</li>
+        <li><b>收藏与记忆</b>：建筑卡片可「收藏」，列表页有「收藏」筛选与最近浏览；上次的校区、夜景与标签设置会自动记住（仅存本机浏览器）。</li>
         <li><b>工具</b>：右侧可切换俯视、自动巡览、夜景与名称标签</li>
       </ul>
       <p class="credits">布局依据学校公开平面图与公开地图资料整理，为教学示意模型，非测绘成果。<br>三维引擎：Three.js（MIT License）。单文件离线版，可断网运行。<br>数据版本 v1.0（2026-11）：布局依据公开平面图与地图资料整理，为教学示意模型，非测绘成果。</p>
@@ -4649,12 +4658,21 @@ function foliageGeometry(clusters, seed) {
 /* 树木（实例化）：行道树 + 公园/湖畔树丛 + 灌木花丛 */
 function addTrees(campus, group) {
   const buildings = currentCampusBuildings(campus.id);
-  const roads = (campus.roads || []).map(r => ({
-    pts: roadPoints(r), w: r.width || 6, surface: r.surface,
-    shoulder: r.surface ? 0 : (r.walkWidth ?? 2.4),
-    treeSpacing: Number.isFinite(r.treeSpacing) && r.treeSpacing >= 4 ? r.treeSpacing : 0,
-    treeSide: r.treeSide === -1 || r.treeSide === 1 ? r.treeSide : 0
-  }));
+  // 避让热循环预计算：每栋楼的旋转 cos/sin 与外接半径、每条道路的包围盒
+  const rotCos = buildings.map(b => Math.cos(deg(b.rot || 0)));
+  const rotSin = buildings.map(b => Math.sin(deg(b.rot || 0)));
+  const boxR = buildings.map(b => b._waterRings ? Math.max(b.w, b.d) + 60 : Math.hypot(b.w || 0, b.d || 0) / 2 + 12);
+  const roads = (campus.roads || []).map(r => {
+    const pts = roadPoints(r);
+    let l = Infinity, rr = -Infinity, n = Infinity, s = -Infinity;
+    for (const [px, pz] of pts) { if (px < l) l = px; if (px > rr) rr = px; if (pz < n) n = pz; if (pz > s) s = pz; }
+    return {
+      pts, box: [l, rr, n, s], w: r.width || 6, surface: r.surface,
+      shoulder: r.surface ? 0 : (r.walkWidth ?? 2.4),
+      treeSpacing: Number.isFinite(r.treeSpacing) && r.treeSpacing >= 4 ? r.treeSpacing : 0,
+      treeSide: r.treeSide === -1 || r.treeSide === 1 ? r.treeSide : 0
+    };
+  });
   const halfW = campus.size[0] / 2 - 6, halfD = campus.size[1] / 2 - 6;
   const rnd = mulberry32(hashStr(campus.id) + 23);
 
@@ -4682,12 +4700,14 @@ function addTrees(campus, group) {
   function insideBuilding(x, z, pad) {
     for (let i = 0; i < buildings.length; i++) {
       const b = buildings[i];
+      const bx = x - b.x, bz = z - b.z;
+      if (Math.abs(bx) > boxR[i] || Math.abs(bz) > boxR[i]) continue;
       if (b._waterRings) {
         if (shapedLakeContains(b, x, z)) return true;
         const crossing = b.detail.lake.crossing;
         if (crossing) {
-          const angle = deg(b.rot || 0), c = Math.cos(angle), s = Math.sin(angle);
-          const dx = x - b.x, dz = z - b.z;
+          const c = rotCos[i], s = rotSin[i];
+          const dx = bx, dz = bz;
           if (distToSeg(c * dx + s * dz, c * dz - s * dx, crossing.start, crossing.end) < crossing.width / 2 + 4) return true;
         }
         continue;
@@ -4695,8 +4715,8 @@ function addTrees(campus, group) {
       if (b.cat === '公园') continue;
       const p = (b.cat === '雕塑' ? 8.0 : (pad == null ? 3.0 : pad));
       const ex = b.w / 2 + p, ez = b.d / 2 + p;
-      const dx = x - b.x, dz = z - b.z;
-      const angle = deg(b.rot || 0), c = Math.cos(angle), s = Math.sin(angle);
+      const dx = bx, dz = bz;
+      const c = rotCos[i], s = rotSin[i];
       const localX = c * dx + s * dz, localZ = c * dz - s * dx;
       // 校门中部的通行带与门前斑马线留空。
       if (b.cat === '校门' && Math.abs(localX) < b.w / 2 + 2 && Math.abs(localZ) < b.d / 2 + 14) return true;
@@ -4713,6 +4733,8 @@ function addTrees(campus, group) {
       const rd = roads[i];
       if (rd === exceptRoad) continue;
       const clearance = rd.w / 2 + Math.max(extra ?? 1.5, rd.shoulder + 0.4);
+      const b = rd.box;
+      if (x < b[0] - clearance || x > b[1] + clearance || z < b[2] - clearance || z > b[3] + clearance) continue;
       for (let k = 0; k < rd.pts.length - 1; k++) {
         if (distToSeg(x, z, rd.pts[k], rd.pts[k + 1]) < clearance) return true;
       }
@@ -4730,17 +4752,38 @@ function addTrees(campus, group) {
     return inside;
   }
   const trees = [];
+  // 间距检查用网格哈希（等价判据，O(n²)→相邻 3×3 格）
+  const TREE_CELL = 10.8;
+  const treeGrid = new Map();
+  function treeNear(x, z, size) {
+    const gx0 = Math.floor(x / TREE_CELL), gz0 = Math.floor(z / TREE_CELL);
+    for (let gx = gx0 - 1; gx <= gx0 + 1; gx++) {
+      for (let gz = gz0 - 1; gz <= gz0 + 1; gz++) {
+        const bucket = treeGrid.get(gx * 4096 + gz);
+        if (!bucket) continue;
+        for (let k = 0; k < bucket.length; k++) {
+          const t = bucket[k];
+          if ((x - t.x) ** 2 + (z - t.z) ** 2 < (2.7 * (size + t.size)) ** 2) return true;
+        }
+      }
+    }
+    return false;
+  }
   function addTree(x, z, size, type, bloom) {
     if (!insideCampus(x, z) || insideBuilding(x, z, 0.9) || nearRoad(x, z, 2.6)) return;
-    if (trees.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < (2.7 * (size + t.size)) ** 2)) return;
-    trees.push({
+    if (treeNear(x, z, size)) return;
+    const tree = {
       x, z, size, type, bloom,
       height: size * (0.84 + rnd() * 0.31),
       width: size * (0.91 + rnd() * 0.36),
       depth: size * (0.95 + rnd() * 0.28),
       yaw: rnd() * Math.PI * 2,
       tone: rnd()
-    });
+    };
+    trees.push(tree);
+    const key = Math.floor(x / TREE_CELL) * 4096 + Math.floor(z / TREE_CELL);
+    const bucket = treeGrid.get(key);
+    if (bucket) bucket.push(tree); else treeGrid.set(key, [tree]);
   }
   function treeType(pineChance) {
     const choice = rnd();
@@ -5392,10 +5435,66 @@ function buildingById(id) {
   }
   return null;
 }
+/* ---------- 本地偏好 / 收藏 / 最近浏览（localStorage） ---------- */
+const PREFS_KEY = 'campus3d.webPrefs';
+const FAV_KEY = 'campus3d.webFavorites';
+const RECENT_KEY = 'campus3d.webRecent';
+let favorites = new Set();
+let recentIds = [];
+function loadLocal() {
+  try {
+    const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    if (prefs && typeof prefs === 'object') {
+      if ((prefs.campus === 'west' || prefs.campus === 'east') && CAMPUSES.some(c => c.id === prefs.campus)) state.campusId = prefs.campus;
+      if (prefs.night) state.night = true;
+      if (prefs.labelsOn === false) state.labelsOn = false;
+    }
+  } catch (e) {}
+  try {
+    const fav = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+    if (Array.isArray(fav)) favorites = new Set(fav.filter(id => typeof id === 'string' && findBuildingAnywhere(id)));
+  } catch (e) {}
+  try {
+    const rec = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    if (Array.isArray(rec)) recentIds = rec.filter(id => typeof id === 'string' && findBuildingAnywhere(id)).slice(0, 6);
+  } catch (e) {}
+}
+function savePrefs() {
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ campus: state.campusId, night: state.night, labelsOn: state.labelsOn })); } catch (e) {}
+}
+function saveFavorites() {
+  try { localStorage.setItem(FAV_KEY, JSON.stringify([...favorites])); } catch (e) {}
+}
+function saveRecent() {
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentIds)); } catch (e) {}
+}
+function recordRecent(id) {
+  recentIds = [id, ...recentIds.filter(x => x !== id)].slice(0, 6);
+  saveRecent();
+}
+function refreshFavButton() {
+  const btn = $('#btnInfoFav');
+  if (!btn) return;
+  const on = !!(state.selected && favorites.has(state.selected.id));
+  btn.textContent = on ? '已收藏' : '收藏';
+  btn.setAttribute('aria-pressed', String(on));
+  btn.classList.toggle('fav-on', on);
+}
+function toggleFavorite() {
+  if (!state.selected) return;
+  const id = state.selected.id;
+  if (favorites.has(id)) favorites.delete(id); else favorites.add(id);
+  saveFavorites();
+  refreshFavButton();
+  buildDrawer();
+  toast(favorites.has(id) ? '已收藏' : '已取消收藏', 1400);
+}
+
 function selectBuilding(id, fly) {
   const b = buildingById(id);
   if (!b) return;
   state.selected = b;
+  if (!state.tour) recordRecent(b.id);
   const ring = state.ring;
   ring.visible = true;
   ring.position.set(b.x, 0.2, b.z);
@@ -5436,6 +5535,7 @@ function showInfo(b) {
     sp.textContent = t;
     ui.infoTags.appendChild(sp);
   });
+  refreshFavButton();
   ui.infoPanel.classList.add('open');
   ui.infoPanel.setAttribute('aria-hidden', 'false');
   if (document.body) document.body.classList.add('info-open');
@@ -5481,6 +5581,7 @@ function switchCampus(id, opts) {
   state.activeCat = '全部';
   fillRoutePlaces();
   buildDrawer();
+  if (!state.tour) savePrefs();
   if (!opts.keepCamera) fitView(!!opts.animate);
   if (!opts.silent) toast(state.campus.name + ' · ' + (state.campus.area || ''));
 }
@@ -5511,8 +5612,11 @@ function pinyinOf(b) {
   pinCache.set(b.name, v);
   return v;
 }
+// 常见旧称/错写（与小程序同一张表）：只做整词替换，避免误伤别的楼名
+const PLACE_ALIASES = [['通惠楼','通慧楼'],['老图书馆','图书馆老馆'],['新图书馆','图书馆新馆'],['实验楼','笃行楼'],['西2门','西门（北侧门）']];
 function parsePlaceQuery(query) {
-  const text = String(query || '').normalize('NFKC').trim().replace('通惠楼', '通慧楼');
+  let text = String(query || '').normalize('NFKC').trim();
+  for (const [from, to] of PLACE_ALIASES) if (text.includes(from)) text = text.split(from).join(to);
   // 只输入校区名（东校区/龙湖西校区）也认：当作「列出该校区全部地点」
   const scope = text.match(/^(?:龙湖)?([东西])校区$/) || text.match(/^(?:龙湖)?([东西])校区?[、:\s·-]*(?=\S)/);
   const name = scope ? text.slice(scope[0].length) : text;
@@ -5590,6 +5694,11 @@ function buildDrawer() {
   allChip.textContent = '全部 ' + bs.length;
   allChip.onclick = () => { state.activeCat = '全部'; buildDrawer(); };
   ui.catChips.appendChild(allChip);
+  const favChip = document.createElement('button');
+  favChip.className = 'chip' + (state.activeCat === '收藏' ? ' active' : '');
+  favChip.textContent = '收藏 ' + favorites.size;
+  favChip.onclick = () => { state.activeCat = '收藏'; buildDrawer(); };
+  ui.catChips.appendChild(favChip);
   cats.forEach(cat => {
     const chip = document.createElement('button');
     chip.className = 'chip' + (state.activeCat === cat ? ' active' : '');
@@ -5600,19 +5709,37 @@ function buildDrawer() {
 
   const matches = query ? placeMatches(query) : null;
   const matchRooms = matches ? new Map(matches.map(m => [m.b.id, m.room])) : null;
-  const list = matches ? matches.map(m => m.b) : state.activeCat === '全部' ? bs : bs.filter(b => b.cat === state.activeCat);
-  if (!matches) list.sort((a, b) => {
+  const favList = !matches && state.activeCat === '收藏';
+  const list = matches ? matches.map(m => m.b) : favList ? ALL_BUILDINGS.filter(b => favorites.has(b.id)).sort((a, b) => a.name.localeCompare(b.name, 'zh'))
+    : state.activeCat === '全部' ? bs : bs.filter(b => b.cat === state.activeCat);
+  if (!matches && !favList) list.sort((a, b) => {
     const ca = CAT_ORDER.indexOf(a.cat), cb = CAT_ORDER.indexOf(b.cat);
     if (ca !== cb) return (ca + 1 || 99) - (cb + 1 || 99);
     return String(a.name).localeCompare(String(b.name), 'zh');
   });
   ui.drawerList.innerHTML = '';
   ui.drawerList.scrollTop = 0;
+  if (!query && state.activeCat === '全部' && recentIds.length) {
+    const row = document.createElement('div');
+    row.className = 'recent-row';
+    const label = document.createElement('span');
+    label.className = 'recent-label'; label.textContent = '最近';
+    row.appendChild(label);
+    recentIds.forEach(id => {
+      const rb = findBuildingAnywhere(id);
+      if (!rb) return;
+      const chip = document.createElement('button');
+      chip.type = 'button'; chip.className = 'recent-chip'; chip.textContent = rb.name;
+      chip.onclick = () => goToPlace(rb, true);
+      row.appendChild(chip);
+    });
+    ui.drawerList.appendChild(row);
+  }
   if (!list.length) {
     const empty = document.createElement('p');
     empty.className = 'drawer-empty';
     empty.setAttribute('role', 'status');
-    empty.textContent = '未找到地点，试试楼名的一部分、拼音（如 thl101）或校区名。';
+    empty.textContent = favList ? '还没有收藏。点开一栋建筑，在信息卡里点「收藏」即可添加。' : '未找到地点，试试楼名的一部分、拼音（如 thl101）或校区名。';
     ui.drawerList.appendChild(empty);
   }
   list.forEach(b => {
@@ -5627,12 +5754,12 @@ function buildDrawer() {
     const sub = document.createElement('div');
     sub.className = 'd-sub';
     const room = matchRooms && matchRooms.get(b.id);
-    sub.textContent = (query ? campusById(b.campus).name + ' · ' + b.id + ' · ' : '') + (room ? room + ' 教室所在楼 · ' : '') + b.cat + (b.floors ? ' · ' + b.floors + ' 层' : '') + (b.tags && b.tags[0] && b.tags[0] !== b.cat ? ' · ' + b.tags[0] : '');
+    sub.textContent = ((query || favList) ? campusById(b.campus).name + ' · ' + b.id + ' · ' : '') + (room ? room + ' 教室所在楼 · ' : '') + b.cat + (b.floors ? ' · ' + b.floors + ' 层' : '') + (b.tags && b.tags[0] && b.tags[0] !== b.cat ? ' · ' + b.tags[0] : '');
     wrap.appendChild(nm); wrap.appendChild(sub);
     const arrow = document.createElement('span');
     arrow.className = 'd-arrow'; arrow.textContent = '›';
     item.appendChild(dot); item.appendChild(wrap); item.appendChild(arrow);
-    item.onclick = () => goToPlace(b, Boolean(query));
+    item.onclick = () => goToPlace(b, Boolean(query || favList));
     ui.drawerList.appendChild(item);
   });
 }
@@ -5720,7 +5847,7 @@ function setRouteMode(enabled) {
   buildDrawer();
 }
 
-let guideIndex = 0, guideRoute = null, guideSteps = [], guideZoom = false;
+let guideIndex = 0, guideRoute = null, guideSteps = [], guideZoom = false, guideTimer = 0, guidePlaying = false;
 function showGuideStep(index) {
   const steps = ui.routeSteps.children;
   if (!steps.length) return;
@@ -5746,7 +5873,56 @@ function showGuideStep(index) {
   if (guideZoom) frameGuide();
 }
 
+/* 自动导览：按每段实际长度定时自动翻步（与小程序分步导览同一节奏），再点暂停 */
+function guideLegMeters(leg) {
+  if (!guideRoute || !leg) return 0;
+  let d = 0;
+  for (let i = leg.from + 1; i <= leg.to; i++) {
+    d += Math.hypot(guideRoute.points[i][0] - guideRoute.points[i-1][0], guideRoute.points[i][1] - guideRoute.points[i-1][1]);
+  }
+  return d;
+}
+function autoGuideDelay() {
+  return Math.max(1200, Math.min(3600, 900 + guideLegMeters(guideSteps[guideIndex]) * 12));
+}
+function updateAutoGuideButton() {
+  const btn = $('#btnAutoGuide');
+  if (!btn) return;
+  btn.textContent = guidePlaying ? '暂停导览' : '自动导览';
+  btn.setAttribute('aria-pressed', String(guidePlaying));
+}
+function stopAutoGuide() {
+  guidePlaying = false;
+  clearTimeout(guideTimer); guideTimer = 0;
+  updateAutoGuideButton();
+}
+function scheduleAutoGuide(ms) {
+  clearTimeout(guideTimer);
+  guideTimer = setTimeout(autoGuideTick, ms);
+}
+function autoGuideTick() {
+  guideTimer = 0;
+  if (!guidePlaying || !guideSteps.length) return;
+  const next = guideIndex + 1;
+  if (next >= guideSteps.length) {
+    stopAutoGuide();
+    toast('导览完成 · 已到终点', 2200);
+    return;
+  }
+  showGuideStep(next);
+  scheduleAutoGuide(autoGuideDelay());
+}
+function toggleAutoGuide() {
+  if (!guideSteps.length) return;
+  if (guidePlaying) { stopAutoGuide(); return; }
+  if (guideIndex >= guideSteps.length - 1) showGuideStep(0);
+  guidePlaying = true;
+  updateAutoGuideButton();
+  scheduleAutoGuide(autoGuideDelay());
+}
+
 function clearWalkingRoute() {
+  stopAutoGuide();
   if (state.walkingRoute) {
     state.walkingRoute.parent.remove(state.walkingRoute);
     const materials = new Set();
@@ -5799,7 +5975,7 @@ function planWalkingRoute(event) {
     const item = document.createElement('li'), button=document.createElement('button');
     button.type='button'; button.textContent=step.text;
     button.addEventListener('click',()=>{
-      setDrawerOpen(false);setGuideZoom(true,false);showGuideStep(index);$('#btnRouteSteps').focus({preventScroll:true});
+      stopAutoGuide();setDrawerOpen(false);setGuideZoom(true,false);showGuideStep(index);$('#btnRouteSteps').focus({preventScroll:true});
     });
     item.appendChild(button);
     ui.routeSteps.appendChild(item);
@@ -5849,15 +6025,25 @@ function routeShareLink() {
   const base = location.href.split('#')[0];
   return base + '#from=' + encodeURIComponent(a) + '&to=' + encodeURIComponent(b);
 }
+function copyOrShare(link, title, okMsg) {
+  if (navigator.share) {
+    navigator.share({ title: title, url: link }).catch(err => {
+      if (err && err.name === 'AbortError') return;
+      copyText(link, okMsg);
+    });
+    return;
+  }
+  copyText(link, okMsg);
+}
 function shareRouteLink() {
   const link = routeShareLink();
   if (!link) { toast('地图选点无法写入链接，请选择具体建筑或校门', 2400); return; }
-  copyText(link, '路线链接已复制');
+  copyOrShare(link, '路线：' + (ui.routeSummary.textContent || '校园步行路线'), '路线链接已复制');
 }
 function sharePlaceLink() {
   if (!state.selected) return;
   const base = location.href.split('#')[0];
-  copyText(base + '#id=' + encodeURIComponent(state.selected.id), '地点链接已复制');
+  copyOrShare(base + '#id=' + encodeURIComponent(state.selected.id), state.selected.name + ' · 校园 3D 地图', '地点链接已复制');
 }
 // 屏幕常亮：手机浏览器看步行指引或自动巡览时用 Wake Lock 防自动锁屏，不支持就静默跳过
 let wakeLock = null;
@@ -5990,6 +6176,7 @@ const NIGHT = {
 };
 function toggleNight() {
   state.night = !state.night;
+  savePrefs();
   updateToolState();
   toast(state.night ? '夜景模式 · 灯光已亮起' : '白天模式', 1600);
 }
@@ -6033,6 +6220,7 @@ function doAction(act) {
   else if (act === 'night') toggleNight();
   else if (act === 'labels') {
     state.labelsOn = !state.labelsOn;
+    savePrefs();
     applyLabels();
     updateToolState();
     toast(state.labelsOn ? '已显示名称标签' : '已隐藏名称标签', 1400);
@@ -6228,8 +6416,9 @@ function bindEvents() {
   ui.routeStart.addEventListener('change',updateRouteEndpoints);
   ui.routeEnd.addEventListener('change',updateRouteEndpoints);
   $('#btnGuideZoom').addEventListener('click',()=>setGuideZoom(!guideZoom));
-  $('#btnStepBack').addEventListener('click',()=>showGuideStep(guideIndex-1));
-  $('#btnStepNext').addEventListener('click',()=>showGuideStep(guideIndex+1));
+  $('#btnAutoGuide').addEventListener('click',toggleAutoGuide);
+  $('#btnStepBack').addEventListener('click',()=>{stopAutoGuide();showGuideStep(guideIndex-1);});
+  $('#btnStepNext').addEventListener('click',()=>{stopAutoGuide();showGuideStep(guideIndex+1);});
   ui.btnClearRoute.addEventListener('click', () => {
     clearWalkingRoute();
     state.routePins={start:null,end:null};
@@ -6258,6 +6447,7 @@ function bindEvents() {
   $('#btnCopySteps').addEventListener('click', copyRouteSteps);
   $('#btnShareRoute').addEventListener('click', shareRouteLink);
   $('#btnInfoLink').addEventListener('click', sharePlaceLink);
+  $('#btnInfoFav').addEventListener('click', toggleFavorite);
   // 信息卡
   if (ui.btnInfoClose) ui.btnInfoClose.addEventListener('click', clearSelection);
   ui.btnInfoReset.addEventListener('click', () => { clearSelection(); fitView(true); });
@@ -6400,6 +6590,7 @@ function cacheUI() {
 
 function init() {
   cacheUI();
+  loadLocal();
   state.buildingObjs = {};
   state.flags = [];
   state.lampMats = [];

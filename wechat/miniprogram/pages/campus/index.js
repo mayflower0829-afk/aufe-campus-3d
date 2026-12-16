@@ -57,8 +57,11 @@ function matchScore(b,q){
   return 3;
 }
 function key(text){return String(text||'').toLowerCase().replace(/[\s、，,（）()·-]/g,'');}
+// 常见旧称/错写（按数据简介与导览牌核对）：只做整词替换，避免误伤别的楼名
+const PLACE_ALIASES=[['通惠楼','通慧楼'],['老图书馆','图书馆老馆'],['新图书馆','图书馆新馆'],['实验楼','笃行楼'],['西2门','西门（北侧门）']];
 function placeQuery(query){
-  const text=String(query||'').normalize('NFKC').trim().replace('通惠楼','通慧楼');
+  let text=String(query||'').normalize('NFKC').trim();
+  for(const [from,to] of PLACE_ALIASES)if(text.includes(from))text=text.split(from).join(to);
   // 只输入校区名（东校区/龙湖西校区）也认：当作「列出该校区全部地点」。
   // 整词匹配放前面：否则 "东校区" 会被上面那条前缀式子截成 "东校" + 搜索词 "区"。
   const scope=text.match(/^(?:龙湖)?([东西])校区$/)||text.match(/^(?:龙湖)?([东西])校区?[、:\s·-]*(?=\S)/);
@@ -96,10 +99,16 @@ function isLandscapeWindow(size) {
   return width >= 540 && height > 0 && width > height;
 }
 Page({
-  data:{campus:'west',mode:'map',demoSpeed:1,demoState:'',demoLabel:'',demoHint:'',playing:false,night:false,dockMini:false,sheetHint:'',dragHint:'',dragging:false,dockHeight:176,autoHeight:false,gestureTip:"",recent:[],routePresets:ROUTE_PRESETS.west,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false,finderFocus:false,labelsOn:true,viewOpen:false,viewMode:'home',orbit:0,orbitDir:1,viewPresets:[{k:'home',label:'全景'},{k:'angle',label:'45°'},{k:'top',label:'俯视'},{k:'ground',label:'贴地'}]},
+  data:{campus:'west',mode:'map',demoSpeed:1,demoState:'',demoLabel:'',demoHint:'',playing:false,night:false,dockMini:false,sheetHint:'',dragHint:'',dragging:false,dockHeight:176,autoHeight:false,gestureTip:"",recent:[],searchHistory:[],routePresets:ROUTE_PRESETS.west,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false,finderFocus:false,labelsOn:true,viewOpen:false,viewMode:'home',orbit:0,orbitDir:1,viewPresets:[{k:'home',label:'全景'},{k:'angle',label:'45°'},{k:'top',label:'俯视'},{k:'ground',label:'贴地'}]},
   onLoad(options){
     this.landscape = isLandscapeWindow(wx.getWindowInfo?.() || wx.getSystemInfoSync?.());
     this.loadRecent();
+    this.searchHistory=[];
+    try{
+      const hist=wx.getStorageSync('campus3d.searchHistory');
+      if(Array.isArray(hist))this.searchHistory=hist.filter(x=>typeof x==='string'&&x.trim()).slice(0,6);
+    }catch(err){}
+    this.setData({searchHistory:this.searchHistory});
     this.savedPlaces=new Set();
     try{
       const ids=wx.getStorageSync('campus3d.saved');
@@ -173,11 +182,31 @@ Page({
     const id=e.currentTarget.dataset.id;
     if(id)this.select(id);
   },
+  // 搜索历史：搜索并选中结果时记下关键词，最多 6 条、最近的在前、自动去重
+  recordSearch(q){
+    const text=String(q||'').trim();
+    if(!text)return;
+    const list=[text,...(this.searchHistory||[]).filter(x=>x!==text)].slice(0,6);
+    this.searchHistory=list;
+    try{wx.setStorageSync('campus3d.searchHistory',list);}catch(err){}
+    if(!this.closed)this.setData({searchHistory:list});
+  },
+  searchHistoryTap(e){
+    const q=e.currentTarget.dataset.q;
+    if(q==null||q==='')return;
+    this.search(q);
+  },
+  clearSearchHistory(){
+    if(!this.searchHistory||!this.searchHistory.length)return;
+    const clear=()=>{this.searchHistory=[];try{wx.setStorageSync('campus3d.searchHistory',[]);}catch(err){}this.setData({searchHistory:[]});};
+    if(wx.showModal)wx.showModal({title:'清空搜索历史',content:'最近搜索记录会全部清除，确定吗？',confirmText:'清空',confirmColor:'#d0161b',cancelText:'取消',success:res=>{if(res&&res.confirm)clear();}});
+    else clear();
+  },
   // 首次使用给一次手势提示，之后不再打扰
   showGestureTip(){
     try{
       if(wx.getStorageSync('campus3d.seenTip'))return;
-      this.setData({gestureTip:'单指拖动 · 双指缩放或转动 · 双指上下拖动改视角'});
+      this.setData({gestureTip:'单指拖动 · 双指缩放或转动 · 双指上下拖动改视角 · 双击空白回全景'});
     }catch(err){}
   },
   dismissGestureTip(){
@@ -666,6 +695,7 @@ Page({
     else{
       const id=e.currentTarget.dataset.id;
       const room=this.data.results.find(result=>result.id===id)?.room;
+      this.recordSearch(this.data.query);
       this.select(id,true,room);
     }
   },
@@ -994,6 +1024,9 @@ Page({
     const next=this.data.step+1;
     if(next>=this.legs.length){this.pausePlay();return;}
     this.showStep(next);
+    // 自动翻步时把镜头框到当前路段（手动点下一步/上一步会暂停导览，不抢镜头）
+    const leg=this.legs[next];
+    if(leg&&leg.to>leg.from&&this.view&&this.route)this.view.frame(this.route.points.slice(leg.from,leg.to+1));
     // 分步导览自动走到下一步时轻震一下：手机揣兜里也能感觉到拐弯/到站提示
     this.fire();
     this.schedulePlay(this.stepDelay(this.legs[next]));

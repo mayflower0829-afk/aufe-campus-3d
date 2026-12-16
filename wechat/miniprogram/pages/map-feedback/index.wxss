@@ -126,7 +126,8 @@ page {
 
 .contact-channel {
   flex:none;
-  width:32px;
+  min-width:32px;
+  white-space:nowrap;
   color:#53617b;
   font-size:13px;
 }

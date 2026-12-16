@@ -68,6 +68,11 @@
         <button wx:for="{{recent}}" wx:key="id" class="recent-chip" data-id="{{item.id}}" bindtap="recentTap" bindlongpress="removeRecent">{{item.name}}</button>
         <button class="recent-clear" bindtap="clearRecent" aria-label="清空最近浏览">清空</button>
       </view>
+      <view wx:if="{{!routeSide && !query && !catFilter && searchHistory.length}}" class="recent-inline">
+        <text class="recent-label">最近搜索</text>
+        <button wx:for="{{searchHistory}}" wx:key="*this" class="recent-chip" data-q="{{item}}" bindtap="searchHistoryTap">{{item}}</button>
+        <button class="recent-clear" bindtap="clearSearchHistory" aria-label="清空搜索历史">清空</button>
+      </view>
       <button wx:for="{{routeSide ? routeMatches : results}}" wx:key="id" class="finder-item" bindtap="finderChoice" data-id="{{item.id}}" data-index="{{item.index}}">
         <view class="finder-line"><view class="result-dot" style="background:{{item.accent||'#b6503c'}}"></view><text>{{item.name}}</text></view>
         <text class="meta">{{item.sub}}</text>
@@ -159,6 +164,7 @@
       </view>
       <view class="route-top">
         <text class="meta">{{demoLabel||'离线演示'}} <text style="white-space:nowrap">· 非定位</text></text>
+        <button class="route-link share-route" open-type="share" aria-label="分享这条路线">分享</button>
         <button class="route-link cruise-speed" aria-label="巡航速度 {{demoSpeed}} 倍，点击切换" bindtap="cycleDemoSpeed">{{demoSpeed}}×</button>
         <button class="route-link cruise-action" style="min-height:44px" bindtap="toggleDemo">{{demoState==='playing'?'暂停巡航':demoState==='paused'?'继续巡航':'动画巡航'}}</button>
       </view>
