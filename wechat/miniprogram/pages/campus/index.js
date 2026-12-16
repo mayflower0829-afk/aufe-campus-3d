@@ -96,7 +96,7 @@ function isLandscapeWindow(size) {
   return width >= 540 && height > 0 && width > height;
 }
 Page({
-  data:{campus:'west',mode:'map',demoSpeed:1,demoState:'',demoLabel:'',demoHint:'',playing:false,night:false,dockMini:false,sheetHint:'',dragHint:'',dragging:false,dragY:0,dockHeight:176,autoHeight:false,gestureTip:"",recent:[],routePresets:ROUTE_PRESETS.west,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false,finderFocus:false,labelsOn:true,viewOpen:false,viewMode:'home',orbit:0,orbitDir:1,viewPresets:[{k:'home',label:'全景'},{k:'angle',label:'45°'},{k:'top',label:'俯视'},{k:'ground',label:'贴地'}]},
+  data:{campus:'west',mode:'map',demoSpeed:1,demoState:'',demoLabel:'',demoHint:'',playing:false,night:false,dockMini:false,sheetHint:'',dragHint:'',dragging:false,dockHeight:176,autoHeight:false,gestureTip:"",recent:[],routePresets:ROUTE_PRESETS.west,status:'正在绘制校园…',query:'',results:[],searchTotal:0,routeTotal:0,allCampuses:false,listAnchor:'finder-top-a',catGroups:CAT_GROUPS,catFilter:'',options:[],origin:0,end:0,selected:null,turns:[],step:0,summary:'',hint:'',pickSide:'',routeSide:'',routeQuery:'',routeMatches:[],editRoute:false,expanded:false,finderFocus:false,labelsOn:true,viewOpen:false,viewMode:'home',orbit:0,orbitDir:1,viewPresets:[{k:'home',label:'全景'},{k:'angle',label:'45°'},{k:'top',label:'俯视'},{k:'ground',label:'贴地'}]},
   onLoad(options){
     this.landscape = isLandscapeWindow(wx.getWindowInfo?.() || wx.getSystemInfoSync?.());
     this.loadRecent();
@@ -357,7 +357,7 @@ Page({
     this.landscape = isLandscapeWindow(event?.size || wx.getWindowInfo?.() || wx.getSystemInfoSync?.());
     this.sheetY=null;this.sheetPeak=0;this.sheetV=0;
     this.stopFling();
-    this.setData({dragging:false,dragHint:'',dragY:0,...(this.landscape?{dockMini:false}:{})},()=>this.measureStage());
+    this.setData({dragging:false,dragHint:'',...(this.landscape?{dockMini:false}:{})},()=>this.measureStage());
   },
   resizeMap(after){
     const view=this.view;
@@ -411,7 +411,7 @@ Page({
   tab(mode,after){
     if(mode!=='route')this.pausePlay();
     this.clearEndpointFocus();
-    const updates={mode,routeSide:'',routeQuery:'',routeMatches:[],dragY:0,dragging:false,dockMini:false,viewOpen:false};
+    const updates={mode,routeSide:'',routeQuery:'',routeMatches:[],dragging:false,dockMini:false,viewOpen:false};
     // 只预填空起点。直接导航到默认门时，留空让用户选实际出发地。
     if(mode==='route'&&!this.data.origin){
       const gate=this.data.campus==='west'?'W49':'E52';
@@ -556,7 +556,7 @@ Page({
     }
     const up=intent?(dir<0):false;
     const wasCollapsed=this.collapsed();
-    this.setData({dragging:false,dragHint:'',dragY:0});
+    this.setData({dragging:false,dragHint:''});
     if(!intent){this.fire();this.sheetToggle();return;}
     if(up){
       // 上滑：mini/peek → 展开完整面板

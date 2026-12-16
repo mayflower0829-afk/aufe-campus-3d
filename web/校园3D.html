@@ -169,6 +169,9 @@ svg{display:block;width:20px;height:20px}
 .info-actions .primary:hover{filter:brightness(1.06)}
 .info-actions .ghost{color:var(--ink);background:rgba(18,35,43,.07);border:1px solid rgba(18,35,43,.1)}
 .info-actions .ghost:hover{background:rgba(18,35,43,.12)}
+.info-extra{display:flex;gap:8px;margin-top:8px}
+.info-extra button{flex:1;padding:8px 0;border-radius:10px;font-size:12.5px;font-weight:600;color:#254399;background:rgba(37,67,153,.07);border:1px solid rgba(37,67,153,.14);transition:.2s}
+.info-extra button:hover{background:rgba(37,67,153,.12)}
 
 /* ===== 建筑列表 ===== */
 .drawer{
@@ -347,6 +350,10 @@ svg{display:block;width:20px;height:20px}
 #btnStepNext:not(:disabled){background:#225d4b;color:white}
 .guide-buttons button:disabled{color:#909891;background:transparent}
 .guide-buttons button:focus-visible{outline:2px solid #225d4b}
+.guide-extra{display:flex;gap:6px;margin-top:1px}
+.guide-extra button{flex:1;min-height:34px;padding:0 6px;color:#254399;font-weight:600;font-size:12.5px;border-radius:8px;background:rgba(37,67,153,.07);border:1px solid rgba(37,67,153,.14)}
+.guide-extra button:hover{background:rgba(37,67,153,.12)}
+.guide-extra button:focus-visible{outline:2px solid #225d4b}
 .route-steps li[aria-current=step]{background:#e9f2ed;color:#184d3e;font-weight:650}
 @media(max-height:520px) and (orientation:landscape){#routeStatus{left:auto;right:8px;bottom:8px;width:min(320px,43vw)}}
 
@@ -437,6 +444,9 @@ svg{display:block;width:20px;height:20px}
       <button class="ghost" id="btnInfoStart">从这里出发</button>
       <button class="primary" id="btnInfoRoute">导航到这</button>
     </div>
+    <div class="info-extra">
+      <button id="btnInfoLink" type="button">复制本页链接（定位这栋楼）</button>
+    </div>
   </aside>
 
   <!-- 建筑列表抽屉 -->
@@ -450,7 +460,7 @@ svg{display:block;width:20px;height:20px}
       <button id="btnRoute" aria-pressed="false">步行路线</button>
     </div>
     <form class="place-search" id="placeSearch" role="search">
-      <input type="search" id="placeQuery" aria-label="搜索名称或编号" placeholder="楼名、别名或编号" autocomplete="off" enterkeyhint="go">
+      <input type="search" id="placeQuery" aria-label="搜索名称、拼音或编号" placeholder="楼名、拼音或编号（例：通慧楼101 / thl）" autocomplete="off" enterkeyhint="go">
     </form>
     <form class="route-form" id="routeForm" hidden>
       <div class="route-origin"><label for="routeStart">我现在在哪</label>
@@ -483,6 +493,10 @@ svg{display:block;width:20px;height:20px}
       <button id="btnRouteSteps" type="button">全部步骤</button>
       <button id="btnClearRoute" type="button" aria-label="结束并清除路线">结束</button>
     </div>
+    <div class="guide-extra">
+      <button id="btnCopySteps" type="button">复制步骤</button>
+      <button id="btnShareRoute" type="button">复制路线链接</button>
+    </div>
   </div>
 
   <!-- 校区切换浮动提示 -->
@@ -502,6 +516,7 @@ svg{display:block;width:20px;height:20px}
         <li><b>平移</b>：双指拖动 / 鼠标右键拖动</li>
         <li><b>查看建筑</b>：点建筑或用「搜索」找到楼名，点「看近景」可拉近视角</li>
         <li><b>步行路线</b>　选「从这里出发」和「导航到这」，或在路线面板点地图设置两端。跟随蓝线箭头，点「下一步」手动查看各路口指引，点「全部步骤」查看全程。</li>
+        <li><b>搜索与分享</b>：搜索框支持楼名、拼音（如 thl / tonghuilou）、门牌号（如 通慧楼101）和校区名；步行指引里可「复制步骤」或「复制路线链接」，带 <code>#from=…&amp;to=…</code> 的链接可直接打开同一条路线。</li>
         <li><b>工具</b>：右侧可切换俯视、自动巡览、夜景与名称标签</li>
       </ul>
       <p class="credits">布局依据学校公开平面图与公开地图资料整理，为教学示意模型，非测绘成果。<br>三维引擎：Three.js（MIT License）。单文件离线版，可断网运行。<br>数据版本 v1.0（2026-11）：布局依据公开平面图与地图资料整理，为教学示意模型，非测绘成果。</p>
@@ -5472,19 +5487,77 @@ function switchCampus(id, opts) {
 
 /* ---------- 建筑列表与地点搜索 ---------- */
 function searchKey(value) {
-  return value.normalize('NFKC').toLowerCase().replace(/[\s、，,（）()]/g, '');
+  return String(value || '').normalize('NFKC').toLowerCase().replace(/[\s、，,（）()·-]/g, '');
 }
 
+// 拼音检索表（与小程序 lib/pinyin.js 同一张 189 字表，只收楼名/标签里出现过的字）
+// 用 macOS Foundation 的 toLatin 转写生成，多音字按校园用法校正（行 xing、幢 zhuang）。
+const SEARCH_PINYIN = { 一:'yi', 与:'yu', 业:'ye', 东:'dong', 中:'zhong', 主:'zhu', 义:'yi', 之:'zhi', 习:'xi', 书:'shu', 二:'er', 交:'jiao', 产:'chan', 人:'ren', 代:'dai', 仪:'yi', 住:'zhu', 体:'ti', 侧:'ce', 保:'bao', 停:'ting', 像:'xiang', 儿:'er', 克:'ke', 入:'ru', 公:'gong', 内:'nei', 前:'qian', 办:'ban', 务:'wu', 动:'dong', 勤:'qin', 北:'bei', 区:'qu', 医:'yi', 升:'sheng', 南:'nan', 博:'bo', 卫:'wei', 厅:'ting', 发:'fa', 口:'kou', 台:'tai', 号:'hao', 合:'he', 后:'hou', 告:'gao', 园:'yuan', 国:'guo', 图:'tu', 圆:'yuan', 地:'de', 场:'chang', 坛:'tan', 坪:'ping', 堂:'tang', 塑:'su', 塘:'tang', 处:'chu', 大:'da', 天:'tian', 女:'nu', 学:'xue', 实:'shi', 室:'shi', 家:'jia', 宿:'su', 少:'shao', 层:'ceng', 工:'gong', 市:'shi', 幢:'zhuang', 干:'gan', 幼:'you', 广:'guang', 应:'ying', 弘:'hong', 形:'xing', 彩:'cai', 径:'jing', 待:'dai', 德:'de', 心:'xin', 思:'si', 慎:'shen', 慧:'hui', 房:'fang', 报:'bao', 排:'pai', 操:'cao', 收:'shou', 政:'zheng', 教:'jiao', 数:'shu', 文:'wen', 新:'xin', 旁:'pang', 旗:'qi', 明:'ming', 景:'jing', 服:'fu', 朗:'lang', 术:'shu', 机:'ji', 林:'lin', 架:'jia', 标:'biao', 栋:'dong', 校:'xiao', 核:'he', 梅:'mei', 棚:'peng', 楼:'lou', 毛:'mao', 水:'shui', 求:'qiu', 法:'fa', 活:'huo', 浴:'yu', 湖:'hu', 源:'yuan', 炉:'lu', 物:'wu', 现:'xian', 球:'qiu', 理:'li', 生:'sheng', 用:'yong', 田:'tian', 电:'dian', 疗:'liao', 真:'zhen', 研:'yan', 礼:'li', 社:'she', 科:'ke', 究:'jiu', 空:'kong', 笃:'du', 第:'di', 算:'suan', 篮:'lan', 系:'xi', 红:'hong', 练:'lian', 统:'tong', 综:'zong', 绿:'lu', 羽:'yu', 老:'lao', 育:'yu', 致:'zhi', 舍:'she', 艺:'yi', 花:'hua', 苑:'yuan', 荆:'jing', 荷:'he', 行:'xing', 西:'xi', 观:'guan', 计:'ji', 识:'shi', 读:'du', 课:'ke', 购:'gou', 超:'chao', 车:'che', 迎:'ying', 运:'yun', 近:'jin', 远:'yuan', 通:'tong', 邮:'you', 部:'bu', 锅:'guo', 门:'men', 附:'fu', 院:'yuan', 雅:'ya', 雕:'diao', 露:'lu', 食:'shi', 餐:'can', 饮:'yin', 馆:'guan', 马:'ma', 验:'yan', 高:'gao' };
+function pinyinKey(text) {
+  let full = '', abbr = '';
+  for (const ch of String(text || '')) {
+    const py = SEARCH_PINYIN[ch];
+    if (py) { full += py; abbr += py[0]; continue; }
+    const c = ch.toLowerCase();
+    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) { full += c; abbr += c; }
+  }
+  return { full, abbr };
+}
+const pinCache = new Map();
+function pinyinOf(b) {
+  let v = pinCache.get(b.name);
+  if (v) return v;
+  v = pinyinKey(b.name);
+  pinCache.set(b.name, v);
+  return v;
+}
+function parsePlaceQuery(query) {
+  const text = String(query || '').normalize('NFKC').trim().replace('通惠楼', '通慧楼');
+  // 只输入校区名（东校区/龙湖西校区）也认：当作「列出该校区全部地点」
+  const scope = text.match(/^(?:龙湖)?([东西])校区$/) || text.match(/^(?:龙湖)?([东西])校区?[、:\s·-]*(?=\S)/);
+  const name = scope ? text.slice(scope[0].length) : text;
+  const room = name.match(/^(.+?)[\s·:]*(?:教室\s*)?([a-z]?\d{3,4})\s*(?:教室|室)?$/i);
+  // 拼音首字母+门牌（thl101）会被拆成 "th"+"l101"：再给一个「楼名带上这个字母」的备选拆法
+  const alt = room && /^[a-z]\d/i.test(room[2]) ? { building: searchKey(room[1] + room[2][0]), room: room[2].slice(1) } : null;
+  return {
+    q: searchKey(name), campus: scope ? (scope[1] === '东' ? 'east' : 'west') : '',
+    building: room ? searchKey(room[1]) : '', room: room ? room[2].toUpperCase() : '', alt
+  };
+}
+function roomOf(b, parsed) {
+  if (!parsed.room || b.cat !== '教学楼') return '';
+  const name = searchKey(b.name), pin = pinyinOf(b);
+  const hit = q => !!q && (name === q || name.replace(/楼$/, '') === q ||
+    pin.abbr === q || pin.full === q || pin.full.replace(/lou$/, '') === q);
+  if (hit(parsed.building)) return parsed.room;
+  if (parsed.alt && hit(parsed.alt.building)) return parsed.alt.room;
+  return '';
+}
+// 返回 [{ b, room }]：支持楼名/编号/标签、拼音（全拼或首字母）、门牌（通慧楼101 / thl101）和校区名
 function placeMatches(query) {
-  const key = searchKey(query);
+  const parsed = parsePlaceQuery(query);
+  if (!parsed.q) {
+    if (!parsed.campus) return [];
+    return ALL_BUILDINGS.filter(b => b.campus === parsed.campus)
+      .sort((a, b) => a.name.localeCompare(b.name, 'zh')).map(b => ({ b, room: '' }));
+  }
+  const key = parsed.q, ascii = key.length > 1 && /^[a-z0-9]+$/.test(key);
   return ALL_BUILDINGS.map(b => {
     const fields = [b.name, b.id, ...(b.tags || [])].map(searchKey);
-    return { b, score: fields.includes(key) ? 0 : fields.some(v => v.startsWith(key)) ? 1 :
-      fields.some(v => v.includes(key)) ? 2 : 3 };
+    const pin = ascii ? pinyinOf(b) : null;
+    const room = roomOf(b, parsed);
+    let score = fields.includes(key) ? 0 : fields.some(v => v.startsWith(key)) ? 1 :
+      fields.some(v => v.includes(key)) ? 2 : 3;
+    if (pin && (pin.full === key || pin.abbr === key)) score = Math.min(score, 0);
+    else if (pin && (pin.full.startsWith(key) || pin.abbr.startsWith(key))) score = Math.min(score, 1);
+    else if (pin && (pin.full.includes(key) || pin.abbr.includes(key))) score = Math.min(score, 2);
+    if (room) score = Math.min(score, 2);
+    return { b, score, room };
   }).filter(match => match.score < 3)
     .sort((a,b) => a.score - b.score ||
       Number(b.b.campus === state.campusId) - Number(a.b.campus === state.campusId) ||
-      a.b.name.localeCompare(b.b.name, 'zh')).map(match => match.b);
+      a.b.name.localeCompare(b.b.name, 'zh'))
+    .map(match => ({ b: match.b, room: match.room }));
 }
 
 function setDrawerOpen(open) {
@@ -5525,8 +5598,10 @@ function buildDrawer() {
     ui.catChips.appendChild(chip);
   });
 
-  const list = query ? placeMatches(query) : state.activeCat === '全部' ? bs : bs.filter(b => b.cat === state.activeCat);
-  if (!query) list.sort((a, b) => {
+  const matches = query ? placeMatches(query) : null;
+  const matchRooms = matches ? new Map(matches.map(m => [m.b.id, m.room])) : null;
+  const list = matches ? matches.map(m => m.b) : state.activeCat === '全部' ? bs : bs.filter(b => b.cat === state.activeCat);
+  if (!matches) list.sort((a, b) => {
     const ca = CAT_ORDER.indexOf(a.cat), cb = CAT_ORDER.indexOf(b.cat);
     if (ca !== cb) return (ca + 1 || 99) - (cb + 1 || 99);
     return String(a.name).localeCompare(String(b.name), 'zh');
@@ -5537,7 +5612,7 @@ function buildDrawer() {
     const empty = document.createElement('p');
     empty.className = 'drawer-empty';
     empty.setAttribute('role', 'status');
-    empty.textContent = '未找到地点，试试楼名的一部分或编号。';
+    empty.textContent = '未找到地点，试试楼名的一部分、拼音（如 thl101）或校区名。';
     ui.drawerList.appendChild(empty);
   }
   list.forEach(b => {
@@ -5551,7 +5626,8 @@ function buildDrawer() {
     nm.className = 'd-name'; nm.textContent = b.name;
     const sub = document.createElement('div');
     sub.className = 'd-sub';
-    sub.textContent = (query ? campusById(b.campus).name + ' · ' + b.id + ' · ' : '') + b.cat + (b.floors ? ' · ' + b.floors + ' 层' : '') + (b.tags && b.tags[0] && b.tags[0] !== b.cat ? ' · ' + b.tags[0] : '');
+    const room = matchRooms && matchRooms.get(b.id);
+    sub.textContent = (query ? campusById(b.campus).name + ' · ' + b.id + ' · ' : '') + (room ? room + ' 教室所在楼 · ' : '') + b.cat + (b.floors ? ' · ' + b.floors + ' 层' : '') + (b.tags && b.tags[0] && b.tags[0] !== b.cat ? ' · ' + b.tags[0] : '');
     wrap.appendChild(nm); wrap.appendChild(sub);
     const arrow = document.createElement('span');
     arrow.className = 'd-arrow'; arrow.textContent = '›';
@@ -5648,6 +5724,7 @@ let guideIndex = 0, guideRoute = null, guideSteps = [], guideZoom = false;
 function showGuideStep(index) {
   const steps = ui.routeSteps.children;
   if (!steps.length) return;
+  const prev = guideIndex;
   guideIndex = Math.max(0, Math.min(steps.length-1, index));
   for (let i=0; i<steps.length; i++) {
     if (i===guideIndex) steps[i].setAttribute('aria-current','step');
@@ -5664,6 +5741,8 @@ function showGuideStep(index) {
   ui.routeFirstStep.textContent = steps[guideIndex].textContent;
   $('#btnStepBack').disabled = guideIndex===0;
   $('#btnStepNext').disabled = guideIndex===steps.length-1;
+  // 换步轻震一下（手机浏览器支持 navigator.vibrate 时），到终点震得稍重些
+  if (prev !== guideIndex) haptic(guideIndex === steps.length - 1 ? 18 : 8);
   if (guideZoom) frameGuide();
 }
 
@@ -5679,11 +5758,12 @@ function clearWalkingRoute() {
     materials.forEach(material=>material.dispose());
     state.walkingRoute = null;
   }
-  guideSteps=[]; guideRoute=null; guideZoom=false;
+  guideSteps=[]; guideRoute=null; guideZoom=false; guideIndex=0;
   $('#btnGuideZoom').textContent='放大这一步'; $('#btnGuideZoom').setAttribute('aria-pressed','false');
   ui.routeStatus.hidden = true;
   ui.routeSteps.hidden = true;
   ui.routeSteps.replaceChildren();
+  syncWakeLock();
 }
 
 function planWalkingRoute(event) {
@@ -5730,7 +5810,107 @@ function planWalkingRoute(event) {
   ui.routeSteps.hidden = false;
   setDrawerOpen(false);
   frameGuide();
+  syncWakeLock();
   $('#btnGuideZoom').focus({preventScroll:true});
+}
+
+/* ---------- 复制 / 深链分享 / 屏幕常亮 / 轻震 ---------- */
+function copyText(text, okMsg) {
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      toast(ok ? okMsg : '复制失败，请手动选择文字复制', 2200);
+      return ok;
+    } catch (e) {
+      toast('复制失败，请手动选择文字复制', 2200);
+      return false;
+    }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast(okMsg, 2200), fallback);
+  } else fallback();
+}
+function copyRouteSteps() {
+  if (!guideSteps.length) return;
+  const lines = [ui.routeSummary.textContent].concat(guideSteps.map((s, i) => (i + 1) + '. ' + s.text));
+  copyText(lines.join('\n'), '已复制全部步行步骤');
+}
+function routeShareLink() {
+  const a = ui.routeStart.value, b = ui.routeEnd.value;
+  if (!a || !b) return '';
+  if (a === 'pin' || b === 'end-pin') return '';
+  const base = location.href.split('#')[0];
+  return base + '#from=' + encodeURIComponent(a) + '&to=' + encodeURIComponent(b);
+}
+function shareRouteLink() {
+  const link = routeShareLink();
+  if (!link) { toast('地图选点无法写入链接，请选择具体建筑或校门', 2400); return; }
+  copyText(link, '路线链接已复制');
+}
+function sharePlaceLink() {
+  if (!state.selected) return;
+  const base = location.href.split('#')[0];
+  copyText(base + '#id=' + encodeURIComponent(state.selected.id), '地点链接已复制');
+}
+// 屏幕常亮：手机浏览器看步行指引或自动巡览时用 Wake Lock 防自动锁屏，不支持就静默跳过
+let wakeLock = null;
+async function syncWakeLock() {
+  if (!navigator.wakeLock) return;
+  const want = document.visibilityState === 'visible' && ((ui.routeStatus && !ui.routeStatus.hidden) || state.tour);
+  try {
+    if (want && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      if (wakeLock && wakeLock.addEventListener) wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!want && wakeLock) {
+      const old = wakeLock; wakeLock = null;
+      await old.release();
+    }
+  } catch (e) { wakeLock = null; }
+}
+function haptic(ms) {
+  try { if (navigator.vibrate) navigator.vibrate(ms || 10); } catch (e) {}
+}
+function findBuildingAnywhere(id) {
+  for (let i = 0; i < ALL_BUILDINGS.length; i++) if (ALL_BUILDINGS[i].id === id) return ALL_BUILDINGS[i];
+  return null;
+}
+// 深链：#id=W03 定位建筑；#from=W49&to=W03 直接还原路线（也接受 ?id= / ?from=&to=）
+function applyDeepLink() {
+  let params;
+  try {
+    params = new URLSearchParams((location.hash || '').replace(/^#/, ''));
+    if (!params.toString() && location.search) {
+      const q = new URLSearchParams(location.search);
+      ['id', 'from', 'to'].forEach(k => { if (q.get(k)) params.set(k, q.get(k)); });
+    }
+  } catch (e) { return false; }
+  const from = params.get('from'), to = params.get('to'), id = params.get('id');
+  if (from && to) {
+    const a = findBuildingAnywhere(from), b = findBuildingAnywhere(to);
+    if (a && b && a.campus === b.campus && a.id !== b.id) {
+      if (state.campusId !== a.campus) switchCampus(a.campus, { silent: true, keepCamera: true });
+      ui.routeStart.value = a.id;
+      ui.routeEnd.value = b.id;
+      updateRouteEndpoints();
+      return true;
+    }
+  }
+  if (id) {
+    const b = findBuildingAnywhere(id);
+    if (b) {
+      if (b.campus !== state.campusId) switchCampus(b.campus, { silent: true, keepCamera: true });
+      selectBuilding(b.id, true);
+      return true;
+    }
+  }
+  return false;
 }
 
 function setGuideZoom(enabled, move=true) {
@@ -5770,6 +5950,7 @@ function startTour() {
   state.tour = true;
   state.tourIdx = 0;
   updateToolState();
+  syncWakeLock();
   toast('自动巡览中 · 再次点击「巡览」停止', 2600);
   tourStep(1200);
 }
@@ -5791,6 +5972,7 @@ function stopTour() {
   state.tour = false;
   clearTimeout(state.tourTimer);
   updateToolState();
+  syncWakeLock();
 }
 
 /* ---------- 昼夜 ---------- */
@@ -6037,7 +6219,7 @@ function bindEvents() {
   ui.placeSearch.addEventListener('submit', event => {
     event.preventDefault();
     const first = searchKey(ui.placeQuery.value) && placeMatches(ui.placeQuery.value)[0];
-    if (first) goToPlace(first, true);
+    if (first) goToPlace(first.b, true);
   });
   ui.btnPlaces.addEventListener('click', () => setRouteMode(false));
   ui.btnRoute.addEventListener('click', () => setRouteMode(true));
@@ -6073,6 +6255,9 @@ function bindEvents() {
   ui.btnInfoRoute.addEventListener('click', () => {
     if (state.selected) setSceneEndpoint('end',state.selected.id);
   });
+  $('#btnCopySteps').addEventListener('click', copyRouteSteps);
+  $('#btnShareRoute').addEventListener('click', shareRouteLink);
+  $('#btnInfoLink').addEventListener('click', sharePlaceLink);
   // 信息卡
   if (ui.btnInfoClose) ui.btnInfoClose.addEventListener('click', clearSelection);
   ui.btnInfoReset.addEventListener('click', () => { clearSelection(); fitView(true); });
@@ -6138,8 +6323,9 @@ function bindEvents() {
   // 尺寸变化
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', () => setTimeout(onResize, 260));
+  window.addEventListener('hashchange', () => { applyDeepLink(); });
   // 页面隐藏时暂停计时
-  document.addEventListener('visibilitychange', () => { lastTime = 0; });
+  document.addEventListener('visibilitychange', () => { lastTime = 0; syncWakeLock(); });
 }
 
 function onResize() {
@@ -6238,12 +6424,13 @@ function init() {
   updateToolState();
   fillRoutePlaces();
   buildDrawer();
+  const deepLinked = applyDeepLink();
   queueRestCampuses();
 
   // 隐藏加载层
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (ui.loading) ui.loading.classList.add('hide');
-    toast('欢迎来到' + (SCHOOL.shortName || '校园') + ' · 点击建筑查看介绍', 3200);
+    if (!deepLinked) toast('欢迎来到' + (SCHOOL.shortName || '校园') + ' · 点击建筑查看介绍', 3200);
   }));
 
   // 动画开始
