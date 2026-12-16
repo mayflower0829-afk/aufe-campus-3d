@@ -70,6 +70,10 @@
       <button class="ghost" id="btnInfoStart">从这里出发</button>
       <button class="primary" id="btnInfoRoute">导航到这</button>
     </div>
+    <div class="info-extra">
+      <button id="btnInfoFav" type="button" aria-pressed="false">收藏</button>
+      <button id="btnInfoLink" type="button">分享位置</button>
+    </div>
   </aside>
 
   <!-- 建筑列表抽屉 -->
@@ -83,7 +87,7 @@
       <button id="btnRoute" aria-pressed="false">步行路线</button>
     </div>
     <form class="place-search" id="placeSearch" role="search">
-      <input type="search" id="placeQuery" aria-label="搜索名称或编号" placeholder="楼名、别名或编号" autocomplete="off" enterkeyhint="go">
+      <input type="search" id="placeQuery" aria-label="搜索名称、拼音或编号" placeholder="楼名、拼音或编号（例：通慧楼101 / thl）" autocomplete="off" enterkeyhint="go">
     </form>
     <form class="route-form" id="routeForm" hidden>
       <div class="route-origin"><label for="routeStart">我现在在哪</label>
@@ -116,6 +120,11 @@
       <button id="btnRouteSteps" type="button">全部步骤</button>
       <button id="btnClearRoute" type="button" aria-label="结束并清除路线">结束</button>
     </div>
+    <div class="guide-extra">
+      <button id="btnAutoGuide" type="button" aria-pressed="false">自动导览</button>
+      <button id="btnCopySteps" type="button">复制步骤</button>
+      <button id="btnShareRoute" type="button">分享路线</button>
+    </div>
   </div>
 
   <!-- 校区切换浮动提示 -->
@@ -134,7 +143,9 @@
         <li><b>缩放</b>：双指捏合 / 鼠标滚轮</li>
         <li><b>平移</b>：双指拖动 / 鼠标右键拖动</li>
         <li><b>查看建筑</b>：点建筑或用「搜索」找到楼名，点「看近景」可拉近视角</li>
-        <li><b>步行路线</b>　选「从这里出发」和「导航到这」，或在路线面板点地图设置两端。跟随蓝线箭头，点「下一步」手动查看各路口指引，点「全部步骤」查看全程。</li>
+        <li><b>步行路线</b>　选「从这里出发」和「导航到这」，或在路线面板点地图设置两端。跟随蓝线箭头，点「下一步」手动查看各路口指引，点「自动导览」按分段距离自动翻步（再点暂停），点「全部步骤」查看全程。</li>
+        <li><b>搜索与分享</b>：搜索框支持楼名、拼音（如 thl / tonghuilou）、门牌号（如 通慧楼101）和校区名；步行指引里可「复制步骤」或「分享路线」，带 <code>#from=…&amp;to=…</code> 的链接可直接打开同一条路线。</li>
+        <li><b>收藏与记忆</b>：建筑卡片可「收藏」，列表页有「收藏」筛选与最近浏览；上次的校区、夜景与标签设置会自动记住（仅存本机浏览器）。</li>
         <li><b>工具</b>：右侧可切换俯视、自动巡览、夜景与名称标签</li>
       </ul>
       <p class="credits">布局依据学校公开平面图与公开地图资料整理，为教学示意模型，非测绘成果。<br>三维引擎：Three.js（MIT License）。单文件离线版，可断网运行。<br>数据版本 v1.0（2026-11）：布局依据公开平面图与地图资料整理，为教学示意模型，非测绘成果。</p>

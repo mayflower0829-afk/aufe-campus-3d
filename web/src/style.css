@@ -160,6 +160,10 @@ svg{display:block;width:20px;height:20px}
 .info-actions .primary:hover{filter:brightness(1.06)}
 .info-actions .ghost{color:var(--ink);background:rgba(18,35,43,.07);border:1px solid rgba(18,35,43,.1)}
 .info-actions .ghost:hover{background:rgba(18,35,43,.12)}
+.info-extra{display:flex;gap:8px;margin-top:8px}
+.info-extra button{flex:1;padding:8px 0;border-radius:10px;font-size:12.5px;font-weight:600;color:#254399;background:rgba(37,67,153,.07);border:1px solid rgba(37,67,153,.14);transition:.2s}
+.info-extra button:hover{background:rgba(37,67,153,.12)}
+.info-extra button.fav-on{background:#225d4b;color:#fff;border-color:#225d4b}
 
 /* ===== 建筑列表 ===== */
 .drawer{
@@ -219,6 +223,10 @@ svg{display:block;width:20px;height:20px}
   box-shadow:0 6px 20px rgba(0,0,0,.18);padding:9px 12px;border-radius:11px;font-size:12px
 }
 .route-status button{white-space:nowrap;color:#254399;font-weight:600;padding:6px}
+.recent-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 0 8px}
+.recent-label{font-size:11px;color:rgba(18,35,43,.5)}
+.recent-chip{min-height:26px;padding:0 9px;border-radius:13px;border:1px solid rgba(18,35,43,.12);background:#fff;color:var(--ink);font-size:12px}
+.recent-chip:hover{background:rgba(18,35,43,.06)}
 .drawer-tip{margin:0;padding:10px 20px calc(16px + var(--safe-b));font-size:11px;color:rgba(18,35,43,.45);border-top:1px solid var(--line)}
 
 /* ===== 提示条 / 弹窗 / 加载 ===== */
@@ -338,6 +346,11 @@ svg{display:block;width:20px;height:20px}
 #btnStepNext:not(:disabled){background:#225d4b;color:white}
 .guide-buttons button:disabled{color:#909891;background:transparent}
 .guide-buttons button:focus-visible{outline:2px solid #225d4b}
+.guide-extra{display:flex;gap:6px;margin-top:1px}
+.guide-extra button{flex:1;min-height:34px;padding:0 6px;color:#254399;font-weight:600;font-size:12.5px;border-radius:8px;background:rgba(37,67,153,.07);border:1px solid rgba(37,67,153,.14)}
+.guide-extra button:hover{background:rgba(37,67,153,.12)}
+.guide-extra button:focus-visible{outline:2px solid #225d4b}
+#btnAutoGuide[aria-pressed="true"]{background:#225d4b;color:#fff;border-color:#225d4b}
 .route-steps li[aria-current=step]{background:#e9f2ed;color:#184d3e;font-weight:650}
 @media(max-height:520px) and (orientation:landscape){#routeStatus{left:auto;right:8px;bottom:8px;width:min(320px,43vw)}}
 
